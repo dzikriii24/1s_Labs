@@ -26,13 +26,17 @@ interface StageConfig {
 }
 
 const PIPELINE_STAGES: StageConfig[] = [
-  { key: 'new_candidate', title: 'New Candidate', dotColor: 'bg-blue-500', badgeBg: 'bg-blue-50 text-blue-700' },
+  { key: 'new_candidate', title: 'New Application', dotColor: 'bg-blue-500', badgeBg: 'bg-blue-50 text-blue-700' },
   { key: 'contacted', title: 'Contacted', dotColor: 'bg-zinc-400', badgeBg: 'bg-zinc-100 text-zinc-700' },
   { key: 'responded', title: 'Responded', dotColor: 'bg-emerald-500', badgeBg: 'bg-emerald-50 text-emerald-700' },
-  { key: 'screening', title: 'Screening', dotColor: 'bg-amber-500', badgeBg: 'bg-amber-50 text-amber-700' },
+  { key: 'screening', title: 'Under Review', dotColor: 'bg-amber-500', badgeBg: 'bg-amber-50 text-amber-700' },
   { key: 'interview_scheduled', title: 'Interview Scheduled', dotColor: 'bg-purple-500', badgeBg: 'bg-purple-50 text-purple-700' },
   { key: 'interview_completed', title: 'Interview Completed', dotColor: 'bg-cyan-500', badgeBg: 'bg-cyan-50 text-cyan-700' },
-  { key: 'offered', title: 'Offered / Accepted', dotColor: 'bg-emerald-600', badgeBg: 'bg-emerald-100 text-emerald-800' },
+  { key: 'passed_interview', title: 'Passed Interview', dotColor: 'bg-teal-500', badgeBg: 'bg-teal-50 text-teal-700' },
+  { key: 'offered', title: 'Accepted / Selected', dotColor: 'bg-emerald-600', badgeBg: 'bg-emerald-100 text-emerald-800' },
+  { key: 'onboarding_pending', title: 'Onboarding Pending', dotColor: 'bg-indigo-500', badgeBg: 'bg-indigo-50 text-indigo-700' },
+  { key: 'hr_verification', title: 'HR Verification', dotColor: 'bg-violet-600', badgeBg: 'bg-violet-50 text-violet-700' },
+  { key: 'active_employee', title: 'Active Employee', dotColor: 'bg-zinc-900', badgeBg: 'bg-zinc-900 text-white' },
   { key: 'on_hold', title: 'On Hold', dotColor: 'bg-orange-500', badgeBg: 'bg-orange-50 text-orange-700' },
   { key: 'rejected', title: 'Rejected', dotColor: 'bg-zinc-400', badgeBg: 'bg-zinc-100 text-zinc-500' }
 ];

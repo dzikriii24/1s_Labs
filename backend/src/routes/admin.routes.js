@@ -18,6 +18,12 @@ const {
 } = require('../services/cpanel.service');
 const { resourceOptimizerService } = require('../services/resourceOptimizer.service');
 const {
+  listAdminDomains,
+  getProvisionOptions,
+  checkDomainAvailability,
+  provisionDomainForUser
+} = require('../services/domainProvision.service');
+const {
   sendMail,
   sendPaymentApprovedEmail,
   sendPaymentRejectedEmail,
@@ -296,7 +302,7 @@ router.get('/customers', async (req, res) => {
       LEFT JOIN orders o ON o.user_id = u.id
       LEFT JOIN hosting_services s ON s.user_id = u.id
       LEFT JOIN payments p ON p.user_id = u.id AND p.status = 'paid'
-      WHERE u.role = 'customer'
+      WHERE u.role IN ('customer', 'pengguna')
     `;
     const params = [];
 
@@ -340,7 +346,7 @@ router.get('/customers/:id', async (req, res) => {
     const customerId = parseInt(req.params.id, 10);
 
     const users = await query(
-      'SELECT id, name, email, phone, role, email_verified, status, created_at, updated_at FROM users WHERE id = ? AND role = "customer"',
+      "SELECT id, name, email, phone, role, email_verified, status, created_at, updated_at FROM users WHERE id = ? AND role IN ('customer', 'pengguna')",
       [customerId]
     );
 
@@ -669,7 +675,12 @@ router.get('/server/monitoring', async (req, res) => {
     const cpuMetric = usageMap['lvecpu'] || { usage: 6, maximum: 100 };
     const epMetric = usageMap['lveep'] || { usage: 1, maximum: 12 };
     const memMetric = usageMap['lvememphy'] || { usage: 227102720, maximum: 1073741824 };
-    const nprocMetric = usageMap['lvenproc'] || { usage: 48, maximum: 100 };
+    const rawNproc = usageMap['lvenproc'] || { usage: 0, maximum: 100 };
+    const liveProcThreads = Number(dashboardData?.metrics?.processes?.used) || 0;
+    const nprocMetric = {
+      usage: Math.max(Number(rawNproc.usage) || 0, liveProcThreads) || 48,
+      maximum: Number(rawNproc.maximum) || 100
+    };
     const iopsMetric = usageMap['lveiops'] || { usage: 0, maximum: 1024 };
     const ioMetric = usageMap['lveio'] || { usage: 0, maximum: 1048576 };
     const diskMetric = usageMap['disk_usage'] || { usage: 19261177856, maximum: null };
@@ -1100,92 +1111,7 @@ router.get('/server/database/audit', async (req, res) => {
 // GET /admin/domains - List all domains with DNS & SSL status
 router.get('/domains', async (req, res) => {
   try {
-    // 1. Fetch all domains from hosting services and reservations
-    const services = await query(`
-      SELECT s.id as service_id, s.service_code, s.domain, s.status as service_status, s.server_ip, s.activated_at, s.expires_at,
-             u.id as user_id, u.name as customer_name, u.email as customer_email
-      FROM hosting_services s
-      JOIN users u ON s.user_id = u.id
-      WHERE s.domain IS NOT NULL AND s.domain != ''
-      ORDER BY s.created_at DESC
-    `);
-
-    // 2. Fetch cPanel installed SSL certificates & AutoSSL problems
-    let sslHosts = [];
-    let sslProblems = [];
-    try {
-      sslHosts = await sslService.getInstalledHosts();
-      sslProblems = await sslService.getAutoSslProblems();
-    } catch (e) {
-      console.warn('[admin.domains] SSL UAPI notice:', e.message);
-    }
-
-    // Map SSL info by domain
-    const sslMap = {};
-    if (Array.isArray(sslHosts)) {
-      sslHosts.forEach(host => {
-        const cert = host.certificate || {};
-        const isSelfSigned = String(cert.is_self_signed) === '1';
-        const notAfter = cert.not_after ? new Date(parseInt(cert.not_after, 10) * 1000) : null;
-        const isExpired = notAfter && notAfter < new Date();
-        const issuer = cert.issuer ? cert.issuer.organizationName || cert.issuer.commonName : 'Unknown';
-
-        const domainsList = host.domains || [host.servername];
-        domainsList.forEach(d => {
-          if (d) {
-            sslMap[d.toLowerCase()] = {
-              installed: true,
-              isSelfSigned,
-              isExpired,
-              expiresAt: notAfter ? notAfter.toISOString() : null,
-              issuer,
-              subject: cert.subject ? cert.subject.commonName : host.servername
-            };
-          }
-        });
-      });
-    }
-
-    // Map AutoSSL problems
-    const problemMap = {};
-    if (Array.isArray(sslProblems)) {
-      sslProblems.forEach(p => {
-        if (p && p.domain) {
-          problemMap[p.domain.toLowerCase()] = p.problem || 'AutoSSL DCV problem';
-        }
-      });
-    }
-
-    // 3. Merge domains with status
-    const domainList = services.map(s => {
-      const cleanDom = s.domain.trim().toLowerCase();
-      const ssl = sslMap[cleanDom];
-      const problem = problemMap[cleanDom];
-
-      let sslStatus = 'not_installed';
-      if (ssl) {
-        if (ssl.isExpired) sslStatus = 'expired';
-        else if (ssl.isSelfSigned) sslStatus = 'self_signed';
-        else sslStatus = 'active';
-      } else if (problem) {
-        sslStatus = 'failed';
-      }
-
-      return {
-        service_id: s.service_id,
-        service_code: s.service_code,
-        domain: s.domain,
-        customer_name: s.customer_name,
-        customer_email: s.customer_email,
-        service_status: s.service_status,
-        server_ip: s.server_ip,
-        ssl_status: sslStatus,
-        ssl_details: ssl || null,
-        autossl_problem: problem || null,
-        expires_at: s.expires_at
-      };
-    });
-
+    const domainList = await listAdminDomains();
     return res.json({
       success: true,
       domains: domainList
@@ -1195,6 +1121,78 @@ router.get('/domains', async (req, res) => {
     return res.status(500).json({
       success: false,
       message: 'Gagal memuat daftar domain.'
+    });
+  }
+});
+
+// GET /admin/domains/provision-options - Selectable customers, plans, and existing services
+router.get('/domains/provision-options', requireAdmin, async (req, res) => {
+  try {
+    const options = await getProvisionOptions();
+    return res.json({
+      success: true,
+      ...options
+    });
+  } catch (error) {
+    console.error('Admin fetch domain provision options error:', error);
+    return res.status(500).json({
+      success: false,
+      message: 'Gagal memuat data pelanggan dan paket hosting.'
+    });
+  }
+});
+
+// POST /admin/domains/check - Validate domain syntax & availability
+router.post('/domains/check', requireAdmin, async (req, res) => {
+  try {
+    const { domain } = req.body || {};
+    if (!domain) {
+      return res.status(400).json({
+        success: false,
+        available: false,
+        message: 'Nama domain wajib diisi.'
+      });
+    }
+    const result = await checkDomainAvailability(domain);
+    return res.json({
+      success: true,
+      ...result
+    });
+  } catch (error) {
+    const code = error.statusCode || 500;
+    return res.status(code).json({
+      success: false,
+      available: false,
+      message: error.message || 'Gagal memeriksa ketersediaan domain.'
+    });
+  }
+});
+
+// POST /admin/domains/provision - Directly setup & assign domain/hosting to a user
+router.post('/domains/provision', requireAdmin, async (req, res) => {
+  try {
+    const result = await provisionDomainForUser(req.body, req.user, {
+      ip: req.ip || req.connection?.remoteAddress || '127.0.0.1',
+      userAgent: req.get('user-agent')
+    });
+
+    const msg = result.serviceCode
+      ? `Domain ${result.domain} dan layanan ${result.serviceCode} (${result.planName}) berhasil diaktifkan untuk ${result.customerName}.`
+      : `Domain ${result.domain} berhasil diaktifkan di akun ${result.customerName}.`;
+
+    return res.status(201).json({
+      success: true,
+      message: msg,
+      data: result
+    });
+  } catch (error) {
+    const code = error.statusCode || 500;
+    if (code >= 500) {
+      console.error('Admin provision domain error:', error);
+    }
+    return res.status(code).json({
+      success: false,
+      message: error.message || 'Gagal melakukan setup domain dan hosting untuk user.'
     });
   }
 });

@@ -10,13 +10,12 @@ import {
   XCircle,
   AlertTriangle,
   Play,
-  Check,
-  Server,
-  Layers,
-  Sparkles
+  Plus,
+  Server
 } from 'lucide-react';
 import { api, DomainItem } from '../../../services/api';
 import notify from '../../../lib/notify';
+import { AddDomainProvisionModal } from './AddDomainProvisionModal';
 
 interface DomainManagementViewProps {
   onNavigate?: (tab: string) => void;
@@ -30,6 +29,8 @@ export const DomainManagementView: React.FC<DomainManagementViewProps> = ({ onNa
   const [verifyingDomain, setVerifyingDomain] = useState<string | null>(null);
   const [dnsResults, setDnsResults] = useState<{ [domain: string]: any }>({});
   const [triggeringAutoSsl, setTriggeringAutoSsl] = useState(false);
+  const [isAddModalOpen, setIsAddModalOpen] = useState(false);
+  const [togglingDomainId, setTogglingDomainId] = useState<number | null>(null);
 
   const fetchDomains = async () => {
     setLoading(true);
@@ -84,6 +85,34 @@ export const DomainManagementView: React.FC<DomainManagementViewProps> = ({ onNa
     }
   };
 
+  const handleToggleDomainStatus = async (dom: DomainItem) => {
+    const domId = dom.domain_id ?? dom.id;
+    if (!domId) return;
+    const isSuspended = dom.domain_status === 'suspended';
+    const ok = await notify.confirm({
+      title: isSuspended ? 'Aktifkan Kembali Domain' : 'Tangguhkan Domain',
+      text: isSuspended
+        ? `Aktifkan kembali domain ${dom.domain}?`
+        : `Tangguhkan domain ${dom.domain}?`,
+      confirmButtonText: isSuspended ? 'Aktifkan' : 'Tangguhkan',
+      isDanger: !isSuspended
+    });
+    if (!ok) return;
+
+    setTogglingDomainId(domId);
+    try {
+      const res = isSuspended
+        ? await api.admin.adminUnsuspendDomain(domId)
+        : await api.admin.adminSuspendDomain(domId);
+      notify.success(res.message || 'Status domain diperbarui.');
+      await fetchDomains();
+    } catch (err: any) {
+      notify.error(err.message || 'Gagal memperbarui status domain.');
+    } finally {
+      setTogglingDomainId(null);
+    }
+  };
+
   const filteredDomains = domains.filter((d) => {
     if (sslFilter !== 'all' && d.ssl_status !== sslFilter) return false;
     if (!search) return true;
@@ -91,6 +120,9 @@ export const DomainManagementView: React.FC<DomainManagementViewProps> = ({ onNa
     return (
       d.domain.toLowerCase().includes(q) ||
       (d.customer_name && d.customer_name.toLowerCase().includes(q)) ||
+      (d.customer_email && d.customer_email.toLowerCase().includes(q)) ||
+      (d.service_code && d.service_code.toLowerCase().includes(q)) ||
+      (d.plan_name && d.plan_name.toLowerCase().includes(q)) ||
       (d.cpanel_username && d.cpanel_username.toLowerCase().includes(q))
     );
   });
@@ -149,7 +181,14 @@ export const DomainManagementView: React.FC<DomainManagementViewProps> = ({ onNa
           </div>
         </div>
 
-        <div className="flex items-center gap-2">
+        <div className="flex items-center gap-2 flex-wrap">
+          <button
+            onClick={() => setIsAddModalOpen(true)}
+            className="inline-flex items-center gap-1.5 px-4 py-2 text-xs font-semibold bg-purple-600 hover:bg-purple-700 text-white rounded-xl shadow-xs transition-colors cursor-pointer"
+          >
+            <Plus className="w-3.5 h-3.5" />
+            <span>Tambah Domain & Hosting</span>
+          </button>
           <button
             onClick={handleRunAutoSsl}
             disabled={triggeringAutoSsl}
@@ -207,9 +246,9 @@ export const DomainManagementView: React.FC<DomainManagementViewProps> = ({ onNa
               <tr>
                 <th className="py-3.5 px-5">Nama Domain</th>
                 <th className="py-3.5 px-4">Pelanggan</th>
-                <th className="py-3.5 px-4">Akun cPanel</th>
+                <th className="py-3.5 px-4">Paket & Layanan</th>
                 <th className="py-3.5 px-4">Sertifikat SSL</th>
-                <th className="py-3.5 px-4">Kedaluwarsa SSL</th>
+                <th className="py-3.5 px-4">Masa Aktif</th>
                 <th className="py-3.5 px-4">Status DNS (A-Record)</th>
                 <th className="py-3.5 px-5 text-right">Aksi</th>
               </tr>
@@ -233,6 +272,10 @@ export const DomainManagementView: React.FC<DomainManagementViewProps> = ({ onNa
                   const dnsCheck = dnsResults[dom.domain];
                   const isPointed = dnsCheck?.isPointed ?? dnsCheck?.points_to_server;
                   const resolvedIp = dnsCheck?.resolvedIps?.[0] || dnsCheck?.resolved_ip || dnsCheck?.serverIp || '103.119.237.132';
+                  const sslExp = dom.ssl_expiration || dom.ssl_details?.expiresAt;
+                  const sslIssuer = dom.ssl_issuer || dom.ssl_details?.issuer;
+                  const domId = dom.domain_id ?? dom.id;
+                  const isSuspended = dom.domain_status === 'suspended' || dom.service_status === 'suspended';
 
                   return (
                     <tr key={dom.domain} className="hover:bg-zinc-50/60 transition-colors">
@@ -249,6 +292,16 @@ export const DomainManagementView: React.FC<DomainManagementViewProps> = ({ onNa
                             <ExternalLink className="w-3 h-3" />
                           </a>
                         </div>
+                        <div className="flex items-center gap-1.5 mt-1 pl-6">
+                          <span className="text-[10px] px-1.5 py-0.5 rounded bg-zinc-100 text-zinc-600 font-mono">
+                            {dom.domain_type === 'free_subdomain' ? 'Subdomain 1sLabs' : 'Custom Domain'}
+                          </span>
+                          {isSuspended && (
+                            <span className="text-[10px] px-1.5 py-0.5 rounded bg-red-100 text-red-700 font-semibold">
+                              Suspended
+                            </span>
+                          )}
+                        </div>
                       </td>
 
                       <td className="py-3.5 px-4">
@@ -256,27 +309,45 @@ export const DomainManagementView: React.FC<DomainManagementViewProps> = ({ onNa
                         <div className="text-[11px] text-zinc-400 font-mono">{dom.customer_email}</div>
                       </td>
 
-                      <td className="py-3.5 px-4 font-mono text-[11px] text-zinc-800 font-semibold">
-                        {dom.cpanel_username || '-'}
+                      <td className="py-3.5 px-4">
+                        <div className="flex items-center gap-1.5 font-semibold text-zinc-900">
+                          <Server className="w-3.5 h-3.5 text-zinc-400 shrink-0" />
+                          <span>{dom.plan_name || (dom.service_code ? 'Cloud Hosting' : 'Domain Only')}</span>
+                        </div>
+                        <div className="text-[11px] text-zinc-500 font-mono mt-0.5">
+                          {dom.service_code ? `${dom.service_code} • ${dom.cpanel_username || 'u1zh8984'}` : (dom.cpanel_username || 'Standalone Domain')}
+                        </div>
                       </td>
 
                       <td className="py-3.5 px-4">
-                        {getSslBadge(dom.ssl_status, dom.ssl_issuer)}
-                        {dom.ssl_issuer && (
+                        {getSslBadge(dom.ssl_status, sslIssuer)}
+                        {sslIssuer && (
                           <div className="text-[10px] text-zinc-400 font-mono truncate max-w-[140px] mt-0.5">
-                            {dom.ssl_issuer}
+                            {sslIssuer}
                           </div>
                         )}
                       </td>
 
                       <td className="py-3.5 px-4 font-mono text-[11px] text-zinc-600">
-                        {dom.ssl_expiration
-                          ? new Date(dom.ssl_expiration).toLocaleDateString('id-ID', {
+                        <div>
+                          {dom.expires_at
+                            ? new Date(dom.expires_at).toLocaleDateString('id-ID', {
+                                day: '2-digit',
+                                month: 'short',
+                                year: 'numeric'
+                              })
+                            : '-'}
+                        </div>
+                        {sslExp && (
+                          <div className="text-[10px] text-zinc-400 mt-0.5">
+                            SSL:{' '}
+                            {new Date(sslExp).toLocaleDateString('id-ID', {
                               day: '2-digit',
                               month: 'short',
                               year: 'numeric'
-                            })
-                          : '-'}
+                            })}
+                          </div>
+                        )}
                       </td>
 
                       <td className="py-3.5 px-4 text-xs font-mono">
@@ -305,13 +376,28 @@ export const DomainManagementView: React.FC<DomainManagementViewProps> = ({ onNa
                       </td>
 
                       <td className="py-3.5 px-5 text-right">
-                        <button
-                          onClick={() => handleVerifyDns(dom.domain)}
-                          disabled={verifyingDomain === dom.domain}
-                          className="px-3 py-1 rounded-lg border border-zinc-200 hover:bg-zinc-900 hover:text-white transition-colors text-xs font-semibold cursor-pointer"
-                        >
-                          Verifikasi
-                        </button>
+                        <div className="inline-flex items-center gap-1.5">
+                          <button
+                            onClick={() => handleVerifyDns(dom.domain)}
+                            disabled={verifyingDomain === dom.domain}
+                            className="px-3 py-1 rounded-lg border border-zinc-200 hover:bg-zinc-900 hover:text-white transition-colors text-xs font-semibold cursor-pointer"
+                          >
+                            Verifikasi
+                          </button>
+                          {domId ? (
+                            <button
+                              onClick={() => handleToggleDomainStatus(dom)}
+                              disabled={togglingDomainId === domId}
+                              className={`px-2.5 py-1 rounded-lg border transition-colors text-xs font-semibold cursor-pointer ${
+                                isSuspended
+                                  ? 'border-emerald-200 text-emerald-700 hover:bg-emerald-600 hover:text-white'
+                                  : 'border-red-200 text-red-600 hover:bg-red-600 hover:text-white'
+                              }`}
+                            >
+                              {isSuspended ? 'Aktifkan' : 'Suspend'}
+                            </button>
+                          ) : null}
+                        </div>
                       </td>
                     </tr>
                   );
@@ -321,6 +407,12 @@ export const DomainManagementView: React.FC<DomainManagementViewProps> = ({ onNa
           </table>
         </div>
       </div>
+
+      <AddDomainProvisionModal
+        isOpen={isAddModalOpen}
+        onClose={() => setIsAddModalOpen(false)}
+        onProvisioned={fetchDomains}
+      />
     </div>
   );
 };

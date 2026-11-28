@@ -15,6 +15,7 @@ const navigation = [
   { name: 'Hosting', href: '#hosting' },
   { name: 'Free Plan', href: '/portal?tab=freeplan' },
   { name: 'Blog', href: '/blog' },
+  { name: 'Careers', href: '/careers' },
   { name: 'Docs', href: '/docs' },
   { name: 'Portfolio', href: '#portfolio' },
   { name: 'Contact', href: '#contact' },
@@ -274,14 +275,24 @@ export const Header: React.FC = () => {
 
                       <div className="py-1">
                         {canAccessAdmin ? (
-                          <Link
-                            to="/admin"
-                            onClick={() => setIsProfileDropdownOpen(false)}
-                            className="flex items-center space-x-2 px-4 py-2 hover:bg-gray-50 dark:hover:bg-gray-800 text-gray-700 dark:text-gray-300 font-medium"
-                          >
-                            <ShieldCheck className={`w-4 h-4 ${isMarketing ? 'text-blue-500' : 'text-purple-500'}`} />
-                            <span>{isMarketing ? 'Portal Marketing & Admin' : 'Dashboard Admin'}</span>
-                          </Link>
+                          <>
+                            <Link
+                              to="/admin"
+                              onClick={() => setIsProfileDropdownOpen(false)}
+                              className="flex items-center space-x-2 px-4 py-2 hover:bg-gray-50 dark:hover:bg-gray-800 text-gray-700 dark:text-gray-300 font-medium"
+                            >
+                              <ShieldCheck className={`w-4 h-4 ${isMarketing ? 'text-blue-500' : 'text-purple-500'}`} />
+                              <span>{isMarketing ? 'Portal Marketing & Admin' : 'Dashboard Admin'}</span>
+                            </Link>
+                            <Link
+                              to="/digital-marketing"
+                              onClick={() => setIsProfileDropdownOpen(false)}
+                              className="flex items-center space-x-2 px-4 py-2 hover:bg-gray-50 dark:hover:bg-gray-800 text-gray-700 dark:text-gray-300 font-medium"
+                            >
+                              <Server className="w-4 h-4 text-emerald-500" />
+                              <span>Digital Marketing Playbook</span>
+                            </Link>
+                          </>
                         ) : (
                           <>
                             <Link

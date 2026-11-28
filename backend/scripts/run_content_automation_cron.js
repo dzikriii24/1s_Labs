@@ -11,6 +11,12 @@
 const path = require('path');
 require('dotenv').config({ path: path.join(__dirname, '../.env') });
 
+// Hard execution watchdog: exit after 90s to prevent stuck cron processes from exhausting CloudLinux NPROC
+setTimeout(() => {
+  console.error('[CronRunner] Execution timeout (90s) reached. Exiting to prevent NPROC thread leak.');
+  process.exit(1);
+}, 90000).unref();
+
 const { ensureAutomationSchema } = require('../src/services/automation/automationSchema.service');
 const { triggerQueueWorker, recoverStaleQueueItems } = require('../src/services/automation/automationQueue.service');
 const { runDueSchedules, executeSchedule } = require('../src/services/automation/automationScheduler.service');

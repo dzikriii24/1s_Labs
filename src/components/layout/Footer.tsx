@@ -30,6 +30,8 @@ const footerNav = [
       { name: 'Verified Portfolio', href: '#portfolio' },
       { name: 'Experience & Partners', href: '#experience-partners' },
       { name: 'Workplace & Remote Policy', href: '/workplace-policy' },
+      { name: 'Careers & Lowongan Kerja', href: '/careers' },
+      { name: 'Digital Marketing Playbook', href: '/digital-marketing' },
       { name: 'FAQ & Consultation', href: '#contact' }
     ]
   }

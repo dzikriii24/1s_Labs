@@ -1,0 +1,1156 @@
+<!DOCTYPE html>
+<html lang="id">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Proposal Penawaran & Dokumentasi Lengkap — WPScout by 1sLabs (WordPress Discovery & Website Technology Scanner)</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&family=JetBrains+Mono:wght@400;500;600;700&display=swap" rel="stylesheet" />
+  <style>
+    :root {
+      --navy: #0f172a;
+      --slate-800: #1e293b;
+      --slate-700: #334155;
+      --slate-600: #475569;
+      --slate-500: #64748b;
+      --slate-200: #e2e8f0;
+      --slate-100: #f1f5f9;
+      --slate-50: #f8fafc;
+      --blue: #2563eb;
+      --blue-dark: #1d4ed8;
+      --blue-light: #eff6ff;
+      --blue-border: #bfdbfe;
+      --emerald: #059669;
+      --emerald-light: #ecfdf5;
+      --amber: #d97706;
+      --rose: #e11d48;
+      --white: #ffffff;
+    }
+
+    * {
+      box-sizing: border-box;
+      margin: 0;
+      padding: 0;
+      -webkit-print-color-adjust: exact !important;
+      print-color-adjust: exact !important;
+    }
+
+    body {
+      font-family: 'Inter', -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif;
+      color: var(--navy);
+      background-color: #cbd5e1;
+      line-height: 1.55;
+      font-size: 13.5px;
+    }
+
+    code, pre, .mono {
+      font-family: 'JetBrains Mono', Consolas, monospace;
+    }
+
+    /* Interactive Top Control Bar (Hidden in Print/PDF) */
+    .control-bar {
+      position: sticky;
+      top: 0;
+      z-index: 1000;
+      background: var(--navy);
+      color: var(--white);
+      padding: 12px 28px;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      border-bottom: 1px solid #334155;
+      box-shadow: 0 4px 20px rgba(0, 0, 0, 0.2);
+    }
+
+    .control-bar-left {
+      display: flex;
+      align-items: center;
+      gap: 14px;
+    }
+
+    .brand-pill {
+      background: var(--blue);
+      color: var(--white);
+      font-weight: 700;
+      font-size: 11px;
+      padding: 4px 10px;
+      border-radius: 6px;
+      letter-spacing: 0.05em;
+      text-transform: uppercase;
+    }
+
+    .control-bar-actions {
+      display: flex;
+      align-items: center;
+      gap: 10px;
+    }
+
+    .ctrl-btn {
+      padding: 7px 14px;
+      border-radius: 8px;
+      font-size: 12px;
+      font-weight: 600;
+      cursor: pointer;
+      border: 1px solid #475569;
+      background: #1e293b;
+      color: var(--white);
+      text-decoration: none;
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+      transition: all 0.15s ease;
+    }
+
+    .ctrl-btn:hover {
+      background: #334155;
+    }
+
+    .ctrl-btn.active {
+      background: var(--rose);
+      border-color: var(--rose);
+    }
+
+    .ctrl-btn-primary {
+      background: var(--blue);
+      border-color: var(--blue);
+    }
+
+    .ctrl-btn-primary:hover {
+      background: var(--blue-dark);
+    }
+
+    body.edit-mode [contenteditable="true"] {
+      outline: 1.5px dashed var(--rose);
+      background-color: rgba(225, 29, 72, 0.06);
+      padding: 1px 4px;
+      border-radius: 4px;
+    }
+
+    /* Page Container */
+    .doc-wrapper {
+      max-width: 980px;
+      margin: 28px auto;
+      display: flex;
+      flex-direction: column;
+      gap: 28px;
+    }
+
+    .page-sheet {
+      background: var(--white);
+      border-radius: 14px;
+      box-shadow: 0 10px 30px rgba(15, 23, 42, 0.12);
+      padding: 48px 54px;
+      position: relative;
+      overflow: hidden;
+    }
+
+    .page-sheet.cover-sheet {
+      background: linear-gradient(150deg, #0f172a 0%, #1e293b 65%, #172554 100%);
+      color: var(--white);
+      padding: 56px 54px;
+    }
+
+    /* Typography & Section Headers */
+    .section-tag {
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+      font-size: 11px;
+      font-weight: 700;
+      text-transform: uppercase;
+      letter-spacing: 0.08em;
+      color: var(--blue);
+      background: var(--blue-light);
+      border: 1px solid var(--blue-border);
+      padding: 4px 11px;
+      border-radius: 999px;
+      margin-bottom: 10px;
+    }
+
+    h1.cover-title {
+      font-size: 34px;
+      font-weight: 800;
+      line-height: 1.18;
+      letter-spacing: -0.02em;
+      margin-top: 16px;
+      margin-bottom: 14px;
+    }
+
+    h2.section-title {
+      font-size: 22px;
+      font-weight: 800;
+      color: var(--navy);
+      letter-spacing: -0.015em;
+      margin-bottom: 6px;
+    }
+
+    p.section-subtitle {
+      font-size: 13px;
+      color: var(--slate-600);
+      margin-bottom: 22px;
+      padding-bottom: 16px;
+      border-bottom: 1px solid var(--slate-200);
+    }
+
+    h3.sub-heading {
+      font-size: 15px;
+      font-weight: 700;
+      color: var(--navy);
+      margin-top: 20px;
+      margin-bottom: 8px;
+      display: flex;
+      align-items: center;
+      gap: 8px;
+    }
+
+    /* Cards & Grids */
+    .grid-2 {
+      display: grid;
+      grid-template-columns: repeat(2, 1fr);
+      gap: 16px;
+    }
+
+    .grid-3 {
+      display: grid;
+      grid-template-columns: repeat(3, 1fr);
+      gap: 14px;
+    }
+
+    .info-card {
+      background: var(--slate-50);
+      border: 1px solid var(--slate-200);
+      border-radius: 10px;
+      padding: 16px;
+    }
+
+    .info-card-blue {
+      background: var(--blue-light);
+      border: 1px solid var(--blue-border);
+      border-radius: 10px;
+      padding: 16px;
+    }
+
+    .info-card-emerald {
+      background: var(--emerald-light);
+      border: 1px solid #a7f3d0;
+      border-radius: 10px;
+      padding: 16px;
+    }
+
+    .card-title {
+      font-weight: 700;
+      font-size: 13.5px;
+      color: var(--navy);
+      margin-bottom: 5px;
+    }
+
+    /* Tables */
+    table.doc-table {
+      width: 100%;
+      border-collapse: collapse;
+      margin: 12px 0 18px 0;
+      font-size: 12.5px;
+    }
+
+    table.doc-table th {
+      background: var(--slate-100);
+      color: var(--slate-700);
+      font-weight: 700;
+      text-align: left;
+      padding: 10px 12px;
+      border: 1px solid var(--slate-200);
+      font-size: 11.5px;
+      text-transform: uppercase;
+      letter-spacing: 0.04em;
+    }
+
+    table.doc-table td {
+      padding: 10px 12px;
+      border: 1px solid var(--slate-200);
+      vertical-align: top;
+      color: var(--slate-700);
+    }
+
+    table.doc-table tr:nth-child(even) td {
+      background: #fcfdff;
+    }
+
+    .badge-ok {
+      display: inline-block;
+      padding: 2px 8px;
+      border-radius: 6px;
+      font-size: 11px;
+      font-weight: 700;
+      background: var(--emerald-light);
+      color: var(--emerald);
+      border: 1px solid #a7f3d0;
+      white-space: nowrap;
+    }
+
+    .badge-blue {
+      display: inline-block;
+      padding: 2px 8px;
+      border-radius: 6px;
+      font-size: 11px;
+      font-weight: 700;
+      background: var(--blue-light);
+      color: var(--blue);
+      border: 1px solid var(--blue-border);
+      white-space: nowrap;
+    }
+
+    /* Screenshot Frame */
+    .screenshot-block {
+      margin: 16px 0 24px 0;
+      border: 1px solid var(--slate-200);
+      border-radius: 12px;
+      overflow: hidden;
+      background: var(--slate-50);
+      box-shadow: 0 4px 12px rgba(15, 23, 42, 0.06);
+      page-break-inside: avoid;
+      break-inside: avoid;
+    }
+
+    .screenshot-header {
+      background: var(--slate-100);
+      padding: 8px 14px;
+      border-bottom: 1px solid var(--slate-200);
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      font-size: 11.5px;
+      font-weight: 600;
+      color: var(--slate-700);
+    }
+
+    .browser-dots {
+      display: flex;
+      gap: 5px;
+      align-items: center;
+    }
+
+    .browser-dot {
+      width: 9px;
+      height: 9px;
+      border-radius: 50%;
+    }
+
+    .screenshot-block img {
+      width: 100%;
+      height: auto;
+      display: block;
+    }
+
+    .screenshot-caption {
+      padding: 12px 16px;
+      font-size: 12px;
+      color: var(--slate-600);
+      background: var(--white);
+      border-top: 1px solid var(--slate-200);
+    }
+
+    .code-box {
+      background: var(--navy);
+      color: #e2e8f0;
+      padding: 14px 16px;
+      border-radius: 10px;
+      font-size: 11.5px;
+      overflow-x: auto;
+      margin: 10px 0 16px 0;
+      line-height: 1.5;
+      white-space: pre-wrap;
+    }
+
+    .page-footer {
+      margin-top: 28px;
+      padding-top: 14px;
+      border-top: 1px solid var(--slate-200);
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      font-size: 11px;
+      color: var(--slate-500);
+    }
+
+    ul.clean-list {
+      padding-left: 18px;
+      margin: 6px 0;
+    }
+
+    ul.clean-list li {
+      margin-bottom: 5px;
+      color: var(--slate-700);
+    }
+
+    @media print {
+      @page {
+        size: A4 portrait;
+        margin: 7mm 8mm;
+      }
+      body {
+        background: var(--white);
+        font-size: 11.5px;
+        line-height: 1.42;
+      }
+      .control-bar {
+        display: none !important;
+      }
+      .doc-wrapper {
+        max-width: 100%;
+        margin: 0;
+        gap: 0;
+      }
+      .page-sheet {
+        box-shadow: none !important;
+        border-radius: 0 !important;
+        padding: 10px 14px !important;
+        page-break-after: always;
+        break-after: page;
+        page-break-inside: avoid;
+        break-inside: avoid;
+      }
+      .page-sheet:last-child {
+        page-break-after: auto;
+        break-after: auto;
+      }
+      .page-sheet.cover-sheet {
+        border-radius: 10px !important;
+        padding: 22px 28px !important;
+      }
+      .page-sheet.cover-sheet img[alt="WPScout Main Dashboard Preview"] {
+        max-height: 330px !important;
+        object-fit: cover;
+        object-position: top;
+      }
+      h1.cover-title {
+        font-size: 24px !important;
+        margin-top: 10px !important;
+        margin-bottom: 8px !important;
+      }
+      h2.section-title {
+        font-size: 17px !important;
+        margin-bottom: 3px !important;
+      }
+      p.section-subtitle {
+        font-size: 11px !important;
+        margin-bottom: 10px !important;
+        padding-bottom: 8px !important;
+      }
+      h3.sub-heading {
+        font-size: 12.5px !important;
+        margin-top: 8px !important;
+        margin-bottom: 4px !important;
+      }
+      table.doc-table {
+        margin: 4px 0 6px 0 !important;
+        font-size: 9.6px !important;
+        line-height: 1.32 !important;
+      }
+      table.doc-table th,
+      table.doc-table td {
+        padding: 4px 6px !important;
+      }
+      ul.clean-list {
+        margin: 2px 0 !important;
+      }
+      ul.clean-list li {
+        margin-bottom: 1.5px !important;
+      }
+      .screenshot-block {
+        margin: 8px 0 12px 0 !important;
+      }
+      .screenshot-block img {
+        max-height: 245px !important;
+        object-fit: cover;
+        object-position: top;
+      }
+      .grid-2 .screenshot-block img {
+        max-height: 195px !important;
+      }
+      .info-card, .info-card-blue, .info-card-emerald {
+        padding: 10px 12px !important;
+      }
+      .code-box {
+        padding: 8px 12px !important;
+        font-size: 10px !important;
+        margin: 6px 0 10px 0 !important;
+      }
+      .page-footer {
+        margin-top: 12px !important;
+        padding-top: 8px !important;
+      }
+    }
+  </style>
+</head>
+<body>
+
+  <!-- Interactive Sticky Topbar (Hidden in PDF/Print) -->
+  <div class="control-bar">
+    <div class="control-bar-left">
+      <span class="brand-pill">1sLabs Proposal &amp; Docs</span>
+      <span style="font-size: 12.5px; font-weight: 600;">WPScout — WordPress Discovery &amp; Website Technology Scanner</span>
+    </div>
+    <div class="control-bar-actions">
+      <a href="https://wpscout.1slabs.my.id/" target="_blank" class="ctrl-btn">
+        Buka Live App (wpscout.1slabs.my.id)
+      </a>
+      <button id="edit-btn" onclick="toggleEditMode()" class="ctrl-btn">
+        MODE EDIT: OFF (Klik untuk Edit Harga/Klien)
+      </button>
+      <button onclick="window.print()" class="ctrl-btn ctrl-btn-primary">
+        EXPORT PDF / PRINT
+      </button>
+    </div>
+  </div>
+
+  <div class="doc-wrapper">
+
+    <!-- =====================================================================
+         HALAMAN 1: COVER PROPOSAL & LIVE DEMO ACCESS
+    ====================================================================== -->
+    <section class="page-sheet cover-sheet">
+      <div>
+        <div style="display: flex; justify-content: space-between; align-items: center; border-bottom: 1px solid rgba(255,255,255,0.15); padding-bottom: 20px;">
+          <div>
+            <div style="font-size: 11px; text-transform: uppercase; letter-spacing: 0.12em; color: #93c5fd; font-weight: 700;">
+              PROPOSAL TEKNIS, DEMONSTRASI LIVE &amp; DOKUMENTASI PENGGUNAAN
+            </div>
+            <div style="font-size: 18px; font-weight: 800; margin-top: 4px;">
+              1sLabs Digital Product &amp; Software Studio
+            </div>
+          </div>
+          <div style="background: rgba(255,255,255,0.95); padding: 8px 14px; border-radius: 10px;">
+            <img src="../../public/logo-1slabs.png" alt="1sLabs" style="height: 32px; width: auto; display: block;" onerror="this.style.display='none'" />
+          </div>
+        </div>
+
+        <div style="margin-top: 38px;">
+          <span style="background: rgba(37, 99, 235, 0.35); border: 1px solid #60a5fa; color: #dbeafe; padding: 5px 14px; border-radius: 999px; font-size: 11.5px; font-weight: 700; letter-spacing: 0.05em;">
+            READY-TO-USE MVP &amp; CUSTOMIZABLE SOLUTION
+          </span>
+          <h1 class="cover-title" contenteditable="true">
+            WPScout by 1sLabs — WordPress Discovery &amp; Website Technology Intelligence Platform
+          </h1>
+          <p style="font-size: 15px; color: #cbd5e1; max-width: 780px; line-height: 1.65;" contenteditable="true">
+            Solusi aplikasi berbasis web yang ringan, cepat, dan siap pakai untuk menemukan domain secara otomatis (Search Engine Dorking &amp; Authorized Discovery), mendeteksi instalasi WordPress beserta versi/tema/plugin publik, menganalisis stack teknologi server, serta menyajikan informasi keamanan dasar secara non-intrusif.
+          </p>
+        </div>
+
+        <!-- Live Production Demo Access Card -->
+        <div style="margin-top: 32px; background: rgba(15, 23, 42, 0.75); border: 1.5px solid #3b82f6; border-radius: 12px; padding: 22px 24px;">
+          <div style="font-size: 11.5px; font-weight: 700; text-transform: uppercase; letter-spacing: 0.08em; color: #60a5fa; margin-bottom: 10px;">
+            AKSES DEMONSTRASI APLIKASI LIVE (SUDAH BERJALAN &amp; DAPAT DICOBA SEKARANG)
+          </div>
+          <div class="grid-3" style="gap: 16px;">
+            <div>
+              <div style="font-size: 11px; color: #94a3b8;">URL Aplikasi Live</div>
+              <div class="mono" style="font-size: 13.5px; font-weight: 700; color: #38bdf8; margin-top: 3px;">
+                https://wpscout.1slabs.my.id/
+              </div>
+            </div>
+            <div>
+              <div style="font-size: 11px; color: #94a3b8;">Username / Email Demo</div>
+              <div class="mono" style="font-size: 13.5px; font-weight: 700; color: #ffffff; margin-top: 3px;" contenteditable="true">
+                admin (admin@1slabs.my.id)
+              </div>
+            </div>
+            <div>
+              <div style="font-size: 11px; color: #94a3b8;">Password Demo</div>
+              <div class="mono" style="font-size: 13.5px; font-weight: 700; color: #34d399; margin-top: 3px;" contenteditable="true">
+                WPScout@1sLabs2026!
+              </div>
+            </div>
+          </div>
+          <div style="margin-top: 12px; padding-top: 12px; border-top: 1px solid rgba(255,255,255,0.1); font-size: 12px; color: #cbd5e1;" contenteditable="true">
+            <strong>Catatan Demo &amp; Kustomisasi:</strong> Aplikasi yang ditampilkan pada <span class="mono">https://wpscout.1slabs.my.id/</span> merupakan <strong>produk siap pakai sekaligus demo gambaran besar (baseline platform)</strong> yang telah memenuhi spesifikasi proyek Anda. Apabila Anda membutuhkan kustomisasi atau penyesuaian khusus, kita akan <strong>mendiskusikannya terlebih dahulu baru kemudian dieksekusi dan di-adjust sepenuhnya sesuai kebutuhan Anda</strong>.
+          </div>
+        </div>
+
+        <!-- Cover Hero Preview Image -->
+        <div style="margin-top: 28px; border-radius: 10px; overflow: hidden; border: 1px solid rgba(255,255,255,0.2); box-shadow: 0 12px 30px rgba(0,0,0,0.4);">
+          <img src="assets/wpscout-02-dashboard.png" alt="WPScout Main Dashboard Preview" style="width: 100%; height: auto; display: block;" />
+        </div>
+      </div>
+
+      <div style="margin-top: 28px; padding-top: 18px; border-top: 1px solid rgba(255,255,255,0.15); display: flex; justify-content: space-between; font-size: 12px; color: #94a3b8;">
+        <div contenteditable="true">
+          <strong>Disiapkan Untuk:</strong> Project Owner — WordPress Discovery &amp; Website Technology Scanner
+        </div>
+        <div contenteditable="true">
+          <strong>Disusun Oleh:</strong> Dzikri Rabbani — 1sLabs (https://1slabs.my.id) | November 2026
+        </div>
+      </div>
+    </section>
+
+    <!-- =====================================================================
+         HALAMAN 2: RINGKASAN EKSEKUTIF & PEMETAAN KEBUTUHAN KLIEN
+    ====================================================================== -->
+    <section class="page-sheet">
+      <div class="section-tag">Bagian 01 — Proposal &amp; Pemetaan Kebutuhan</div>
+      <h2 class="section-title">Ringkasan Solusi &amp; Kesesuaian 100% dengan Spesifikasi Proyek</h2>
+      <p class="section-subtitle">
+        Kami memahami bahwa Anda membutuhkan aplikasi MVP yang fungsional, stabil, mudah digunakan di satu VPS atau komputer lokal, tanpa kerumitan infrastruktur enterprise. Berikut adalah pemetaan fitur yang telah siap di <strong>WPScout by 1sLabs</strong>.
+      </p>
+
+      <div class="info-card-blue" style="margin-bottom: 18px;" contenteditable="true">
+        <div class="card-title" style="color: var(--blue-dark);">Produk Siap Pakai (Demo Gambaran Besar) — Siap Di-adjust Sesuai Kebutuhan Anda</div>
+        <p style="font-size: 12.5px; color: var(--slate-700);">
+          <strong>WPScout by 1sLabs</strong> merupakan produk fondasi yang sudah berjalan secara live di <strong><span class="mono">https://wpscout.1slabs.my.id/</span></strong> sebagai <strong>demo gambaran besar sistem</strong>. Anda dapat langsung menguji alur <em>domain discovery</em>, <em>custom query builder</em>, <em>import TXT/CSV</em>, <em>deteksi WordPress multi-indikator</em>, hingga <em>export CSV</em>. Apabila terdapat kebutuhan kustomisasi tambahan atau penyesuaian alur kerja, <strong>kita dapat mendiskusikannya terlebih dahulu hingga selaras, kemudian baru kami eksekusi dan adjust sepenuhnya sesuai kebutuhan spesifik Anda</strong>.
+        </p>
+      </div>
+
+      <table class="doc-table">
+        <thead>
+          <tr>
+            <th style="width: 24%;">Kebutuhan pada Brief Proyek</th>
+            <th style="width: 58%;">Implementasi pada WPScout by 1sLabs</th>
+            <th style="width: 18%;">Status</th>
+          </tr>
+        </thead>
+        <tbody>
+          <tr>
+            <td><strong>1. WordPress Domain Discovery</strong><br/><span style="font-size:11px; color:var(--slate-500);">Keyword, Dorking, TLD Filter, Import TXT/CSV, Deduplikasi</span></td>
+            <td>
+              <ul class="clean-list">
+                <li><strong>Method A (Keyword &amp; TLD Filter):</strong> Preset kategori industri &amp; keyword bebas dengan filter TLD lengkap (<code>.com</code>, <code>.net</code>, <code>.org</code>, <code>.id</code>, <code>.ac.id</code>, <code>.go.id</code>, <code>.sch.id</code>, <code>.co.id</code>, <code>.or.id</code>, serta Custom TLD).</li>
+                <li><strong>Method B (Import TXT/CSV &amp; Bulk Paste):</strong> Upload file <code>.txt</code> / <code>.csv</code> atau tempel daftar URL. Sistem otomatis menormalisasi domain, menghapus duplikat, dan membuang format tidak valid.</li>
+                <li><strong>Method C (Custom Search Query Builder):</strong> Visual builder untuk operator dorking (<code>inurl:wp-content</code>, <code>inurl:wp-includes</code>, <code>intitle:"WordPress"</code>, <code>site:</code>) + integrasi API resmi (Google CSE, Bing API, Brave API, serta Public Registry <code>crt.sh</code> / Wikipedia / OpenAlex yang langsung bekerja tanpa API key berbayar).</li>
+              </ul>
+            </td>
+            <td><span class="badge-ok">100% Live &amp; Siap</span></td>
+          </tr>
+          <tr>
+            <td><strong>2. WordPress Technology Detection</strong><br/><span style="font-size:11px; color:var(--slate-500);">Indikator Publik, Versi WP, Tema, Plugin, HTTP &amp; Server</span></td>
+            <td>
+              <ul class="clean-list">
+                <li><strong>Multi-Indicator Scoring:</strong> Memeriksa <code>&lt;meta name="generator"&gt;</code>, header &amp; endpoint <code>/wp-json/</code> REST API, path <code>/wp-content/themes/</code>, <code>/wp-content/plugins/</code>, <code>/wp-includes/</code>, serta blok Gutenberg.</li>
+                <li><strong>Confidence Level:</strong> Klasifikasi akurat (<em>High Confidence</em>, <em>Medium Confidence</em>, <em>Low Confidence</em>, <em>Not Detected</em>, <em>Unknown</em>) lengkap dengan rincian bukti (<em>scan evidence</em>).</li>
+                <li><strong>Profil Infrastruktur:</strong> Mengumpulkan HTTP status code, latensi (ms), URL akhir setelah redirect, status HTTPS, Web Server (Nginx, Apache, LiteSpeed, Cloudflare), dan versi PHP.</li>
+              </ul>
+            </td>
+            <td><span class="badge-ok">100% Live &amp; Siap</span></td>
+          </tr>
+          <tr>
+            <td><strong>3. Basic Security Information</strong><br/><span style="font-size:11px; color:var(--slate-500);">Non-intrusif, Versi &amp; CVE Match, Rekomendasi</span></td>
+            <td>
+              <ul class="clean-list">
+                <li><strong>Pemeriksaan Pasif &amp; Aman:</strong> Mengevaluasi eksposur versi WordPress core, plugin, tema, dan PHP runtime tanpa melakukan eksploitasi atau serangan intrusif.</li>
+                <li><strong>Pencocokan Database Kerentanan Publik (CVE):</strong> Mencocokkan versi komponen yang terkonfirmasi terhadap katalog CVE publik (NVD / Wordfence / WPScan) beserta tingkat risiko (<em>Critical, High, Medium, Low, Informational</em>) dan rekomendasi perbaikan.</li>
+                <li><strong>Audit Security Headers:</strong> Memeriksa keberadaan header <code>HSTS</code>, <code>CSP</code>, <code>X-Frame-Options</code>, dan <code>X-Content-Type-Options</code>.</li>
+              </ul>
+            </td>
+            <td><span class="badge-ok">100% Live &amp; Siap</span></td>
+          </tr>
+          <tr>
+            <td><strong>4. Dashboard, Explorer, History &amp; Export CSV</strong></td>
+            <td>
+              <ul class="clean-list">
+                <li><strong>Main Dashboard:</strong> 6 kartu statistik dinamis dari database, grafik aktivitas discovery (7/30/90 hari), grafik distribusi teknologi, tabel domain terbaru, dan log aktivitas.</li>
+                <li><strong>Domain Explorer &amp; Quick Drawer:</strong> Filter 1-klik (<em>WordPress</em>, <em>Non-WordPress</em>, <em>High Confidence</em>, <em>HTTPS</em>, <em>Security Findings</em>), bulk re-scan, bulk delete, dan slide-out preview drawer.</li>
+                <li><strong>Export Center &amp; Search History:</strong> Ekspor ke CSV dengan pemilihan kolom kustom, live preview tabel, dan riwayat pencarian yang dapat dijalankan ulang (<em>Re-run</em>).</li>
+              </ul>
+            </td>
+            <td><span class="badge-ok">100% Live &amp; Siap</span></td>
+          </tr>
+          <tr>
+            <td><strong>5. Pengaturan Sistem &amp; Database</strong><br/><span style="font-size:11px; color:var(--slate-500);">Limit, Jeda, Retry, SQLite / MySQL</span></td>
+            <td>
+              <ul class="clean-list">
+                <li><strong>Konfigurasi Fleksibel:</strong> Pengaturan batas jumlah domain per proses, jeda antar request (ms), jumlah retry otomatis, dan batas timeout HTTP.</li>
+                <li><strong>Dual Database Support:</strong> Mendukung <strong>SQLite</strong> (untuk komputer lokal tanpa instalasi DB tambahan) maupun <strong>MySQL / MariaDB</strong> (untuk VPS) lengkap dengan tombol <em>Test Database Connection</em>.</li>
+              </ul>
+            </td>
+            <td><span class="badge-ok">100% Live &amp; Siap</span></td>
+          </tr>
+        </tbody>
+      </table>
+
+      <div class="page-footer">
+        <span>WPScout by 1sLabs — Proposal &amp; Dokumentasi Lengkap</span>
+        <span>Halaman 2</span>
+      </div>
+    </section>
+
+    <!-- =====================================================================
+         HALAMAN 3: DOKUMENTASI PENGGUNAAN — LOGIN, DASHBOARD & DISCOVERY (A)
+    ====================================================================== -->
+    <section class="page-sheet">
+      <div class="section-tag">Bagian 02 — Panduan Penggunaan Aplikasi (User Guide)</div>
+      <h2 class="section-title">1. Autentikasi, Main Dashboard &amp; Keyword Discovery</h2>
+      <p class="section-subtitle">
+        Panduan langkah demi langkah menggunakan aplikasi WPScout di <span class="mono">https://wpscout.1slabs.my.id/</span> maupun pada instalasi lokal/VPS Anda.
+      </p>
+
+      <h3 class="sub-heading">1.1 Halaman Login &amp; Manajemen Profil (<span class="mono">/login</span>)</h3>
+      <p style="font-size: 12.5px; color: var(--slate-700); margin-bottom: 10px;">
+        Buka <span class="mono">https://wpscout.1slabs.my.id/login</span> dan masuk menggunakan akun administrator (default demo: <span class="mono">admin</span> / <span class="mono">WPScout@1sLabs2026!</span>). Setelah masuk, Anda dapat mengklik nama profil di pojok kiri bawah atau kanan atas untuk memperbarui nama workspace dan mengganti password.
+      </p>
+      <div class="screenshot-block">
+        <div class="screenshot-header">
+          <div class="browser-dots">
+            <span class="browser-dot" style="background:#ef4444;"></span>
+            <span class="browser-dot" style="background:#f59e0b;"></span>
+            <span class="browser-dot" style="background:#10b981;"></span>
+            <span class="mono" style="margin-left:8px;">https://wpscout.1slabs.my.id/login</span>
+          </div>
+          <span>Modul 01 — Authentication</span>
+        </div>
+        <img src="assets/wpscout-01-login.png" alt="Halaman Login WPScout" />
+      </div>
+
+      <h3 class="sub-heading">1.2 Main Dashboard &amp; Telemetri Real-Time (<span class="mono">/dashboard</span>)</h3>
+      <p style="font-size: 12.5px; color: var(--slate-700); margin-bottom: 10px;">
+        Halaman utama menampilkan 6 metrik dinamis dari database (<em>Total Domains Discovered</em>, <em>WordPress Websites</em>, <em>Non-WordPress Websites</em>, <em>Pending Analysis</em>, <em>Successfully Analyzed</em>, dan <em>Potential Security Findings</em>), grafik tren penemuan domain (7/30/90 hari), distribusi teknologi server, serta tabel domain terbaru dengan tombol <strong>Inspect</strong> dan <strong>Re-analyze</strong>.
+      </p>
+      <div class="screenshot-block">
+        <div class="screenshot-header">
+          <div class="browser-dots">
+            <span class="browser-dot" style="background:#ef4444;"></span>
+            <span class="browser-dot" style="background:#f59e0b;"></span>
+            <span class="browser-dot" style="background:#10b981;"></span>
+            <span class="mono" style="margin-left:8px;">https://wpscout.1slabs.my.id/dashboard</span>
+          </div>
+          <span>Modul 02 — Main Dashboard</span>
+        </div>
+        <img src="assets/wpscout-02-dashboard.png" alt="Halaman Dashboard WPScout" />
+      </div>
+
+      <div class="page-footer">
+        <span>WPScout by 1sLabs — Proposal &amp; Dokumentasi Lengkap</span>
+        <span>Halaman 3</span>
+      </div>
+    </section>
+
+    <!-- =====================================================================
+         HALAMAN 4: DOKUMENTASI PENGGUNAAN — DOMAIN DISCOVERY (METHOD A, B, C)
+    ====================================================================== -->
+    <section class="page-sheet">
+      <div class="section-tag">Bagian 02 — Panduan Penggunaan Aplikasi (Lanjutan)</div>
+      <h2 class="section-title">2. Modul WordPress Domain Discovery (<span class="mono">/discovery</span>)</h2>
+      <p class="section-subtitle">
+        Mendukung 3 metode penemuan domain: Pencarian Keyword &amp; TLD (Method A), Import File TXT/CSV &amp; Bulk Paste (Method B), serta Visual Custom Search Query Builder / Dorking (Method C).
+      </p>
+
+      <h3 class="sub-heading">2.1 Method A: Keyword Discovery &amp; Filter TLD</h3>
+      <p style="font-size: 12.5px; color: var(--slate-700); margin-bottom: 8px;">
+        Pilih preset kategori (<em>Educational institutions, Universities, Hospitals, Company websites, Organization websites</em>) atau ketik kata kunci bebas, pilih pola operator (seperti <code>inurl:wp-content</code>), dan pilih filter TLD (<code>.com</code>, <code>.net</code>, <code>.org</code>, <code>.id</code>, <code>.ac.id</code>, <code>.go.id</code>, <code>.sch.id</code>, <code>.co.id</code>, <code>.or.id</code>, atau ketik Custom TLD). Di panel kanan, atur <em>Max Domains</em>, <em>Request Delay (ms)</em>, <em>Retry Attempts</em>, dan <em>Timeout</em>, lalu klik <strong>Start Discovery</strong>.
+      </p>
+      <div class="screenshot-block">
+        <div class="screenshot-header">
+          <span class="mono">https://wpscout.1slabs.my.id/discovery (Method A — Keyword &amp; TLD Discovery)</span>
+          <span>Modul 03A — Keyword Discovery</span>
+        </div>
+        <img src="assets/wpscout-03-discovery-keyword.png" alt="Method A Keyword Discovery" />
+      </div>
+
+      <div class="grid-2" style="gap: 16px; margin-top: 12px;">
+        <div>
+          <h3 class="sub-heading" style="margin-top:0;">2.2 Method B: Import TXT / CSV &amp; Deduplikasi</h3>
+          <p style="font-size: 12px; color: var(--slate-700); margin-bottom: 8px;">
+            Unggah file <code>.TXT</code> atau <code>.CSV</code> atau tempel ribuan baris URL. Sistem otomatis membersihkan protokol/path, menghapus domain ganda (duplikat), memvalidasi hostname, dan langsung memindai status WordPress-nya.
+          </p>
+          <div class="screenshot-block" style="margin-bottom:0;">
+            <div class="screenshot-header">
+              <span class="mono">Method B — TXT/CSV Import</span>
+            </div>
+            <img src="assets/wpscout-04-discovery-import.png" alt="Method B Import TXT CSV" />
+          </div>
+        </div>
+
+        <div>
+          <h3 class="sub-heading" style="margin-top:0;">2.3 Method C: Visual Custom Query Builder</h3>
+          <p style="font-size: 12px; color: var(--slate-700); margin-bottom: 8px;">
+            Bangun query dorking kustom dengan menggabungkan keyword, operator (<code>inurl:</code>, <code>intitle:</code>, <code>site:</code>), target TLD, serta <em>Excluded Keywords</em> (kata kunci yang dikecualikan) dengan kotak <strong>Live Query Preview</strong>.
+          </p>
+          <div class="screenshot-block" style="margin-bottom:0;">
+            <div class="screenshot-header">
+              <span class="mono">Method C — Visual Query Builder</span>
+            </div>
+            <img src="assets/wpscout-05-discovery-builder.png" alt="Method C Custom Query Builder" />
+          </div>
+        </div>
+      </div>
+
+      <div class="page-footer">
+        <span>WPScout by 1sLabs — Proposal &amp; Dokumentasi Lengkap</span>
+        <span>Halaman 4</span>
+      </div>
+    </section>
+
+    <!-- =====================================================================
+         HALAMAN 5: DOKUMENTASI PENGGUNAAN — DOMAIN EXPLORER & WEBSITE ANALYSIS
+    ====================================================================== -->
+    <section class="page-sheet">
+      <div class="section-tag">Bagian 02 — Panduan Penggunaan Aplikasi (Lanjutan)</div>
+      <h2 class="section-title">3. Domain Explorer, Preview Drawer &amp; Detail Analisis Website</h2>
+      <p class="section-subtitle">
+        Kelola seluruh domain yang ditemukan, saring berdasarkan status WordPress atau temuan keamanan, dan lihat bukti teknis deteksi secara transparan.
+      </p>
+
+      <div class="grid-2" style="gap: 16px;">
+        <div>
+          <h3 class="sub-heading" style="margin-top:0;">3.1 Tabel Domain Explorer (<span class="mono">/explorer</span>)</h3>
+          <p style="font-size: 12px; color: var(--slate-700); margin-bottom: 8px;">
+            Menampilkan daftar domain lengkap dengan 9 filter cepat (<em>All Domains, WordPress, Non-WordPress, Unknown, High Confidence, Failed, HTTPS Enabled/Disabled, Security Findings</em>), pencarian instan, sorting kolom, serta aksi massal (<strong>Bulk Re-analyze, Bulk Export, Bulk Delete</strong>).
+          </p>
+          <div class="screenshot-block" style="margin-bottom:0;">
+            <div class="screenshot-header">
+              <span class="mono">https://wpscout.1slabs.my.id/explorer</span>
+            </div>
+            <img src="assets/wpscout-06-explorer.png" alt="Domain Explorer Table" />
+          </div>
+        </div>
+
+        <div>
+          <h3 class="sub-heading" style="margin-top:0;">3.2 Quick Preview Drawer</h3>
+          <p style="font-size: 12px; color: var(--slate-700); margin-bottom: 8px;">
+            Klik baris domain mana pun pada tabel untuk membuka panel ringkasan cepat di sisi kanan layar tanpa meninggalkan halaman Explorer. Menampilkan status HTTP, latensi, tema, daftar plugin, dan tombol menuju halaman analisis penuh.
+          </p>
+          <div class="screenshot-block" style="margin-bottom:0;">
+            <div class="screenshot-header">
+              <span class="mono">Slide-Out Quick Preview Drawer</span>
+            </div>
+            <img src="assets/wpscout-07-explorer-drawer.png" alt="Quick Preview Drawer" />
+          </div>
+        </div>
+      </div>
+
+      <h3 class="sub-heading" style="margin-top: 20px;">3.3 Halaman Detail Analisis Website (<span class="mono">/domains/:id</span>)</h3>
+      <p style="font-size: 12.5px; color: var(--slate-700); margin-bottom: 8px;">
+        Halaman analisis mendalam menampilkan: (1) Ringkasan HTTP response, HTTPS, CMS, Server, Versi WP, dan skor Confidence; (2) Informasi WordPress meliputi versi core, tema aktif, daftar plugin beserta versinya, dan rincian bukti indikator publik (<em>Supporting Detection Evidence</em>); (3) Kartu teknologi per kategori; (4) Checklist Security Headers &amp; pencocokan CVE; serta (5) Raw HTTP Response Headers.
+      </p>
+      <div class="screenshot-block" style="margin-bottom: 0;">
+        <div class="screenshot-header">
+          <span class="mono">https://wpscout.1slabs.my.id/domains/4 (Detail Analisis ugm.ac.id)</span>
+          <span>Modul 05 — Website Analysis Detail</span>
+        </div>
+        <img src="assets/wpscout-08-analysis-detail.png" alt="Website Analysis Detail" style="max-height: 360px; object-fit: cover; object-position: top;" />
+      </div>
+
+      <div class="page-footer">
+        <span>WPScout by 1sLabs — Proposal &amp; Dokumentasi Lengkap</span>
+        <span>Halaman 5</span>
+      </div>
+    </section>
+
+    <!-- =====================================================================
+         HALAMAN 6: TECHNOLOGY INTELLIGENCE, SECURITY INSIGHTS, HISTORY & EXPORT
+    ====================================================================== -->
+    <section class="page-sheet">
+      <div class="section-tag">Bagian 02 — Panduan Penggunaan Aplikasi (Lanjutan)</div>
+      <h2 class="section-title">4. Technology Intelligence, Security Insights, History &amp; Export CSV</h2>
+      <p class="section-subtitle">
+        Pemetaan menyeluruh atas teknologi yang terdeteksi, informasi risiko keamanan pasif, manajemen riwayat pencarian, dan pusat ekspor laporan CSV.
+      </p>
+
+      <div class="grid-2" style="gap: 16px;">
+        <div>
+          <h3 class="sub-heading" style="margin-top:0;">4.1 Technology Intelligence (<span class="mono">/technology</span>)</h3>
+          <p style="font-size: 12px; color: var(--slate-700); margin-bottom: 8px;">
+            Mengelompokkan teknologi ke dalam 5 kategori (<em>CMS, Server, Programming Languages, Frameworks &amp; Libraries, WordPress Components</em>) dengan label tegas antara <strong>Confirmed</strong> (bukti langsung) dan <strong>Inferred</strong>.
+          </p>
+          <div class="screenshot-block">
+            <div class="screenshot-header">
+              <span class="mono">https://wpscout.1slabs.my.id/technology</span>
+            </div>
+            <img src="assets/wpscout-09-technology.png" alt="Technology Intelligence" />
+          </div>
+        </div>
+
+        <div>
+          <h3 class="sub-heading" style="margin-top:0;">4.2 Basic Security Insights (<span class="mono">/security</span>)</h3>
+          <p style="font-size: 12px; color: var(--slate-700); margin-bottom: 8px;">
+            Menyajikan evaluasi postur keamanan pasif, identifikasi versi WordPress/PHP usang, pencocokan CVE publik (NVD / Wordfence) beserta tingkat keparahan (<em>Critical s/d Informational</em>), tautan referensi, dan saran pembaruan.
+          </p>
+          <div class="screenshot-block">
+            <div class="screenshot-header">
+              <span class="mono">https://wpscout.1slabs.my.id/security</span>
+            </div>
+            <img src="assets/wpscout-10-security.png" alt="Security Insights" />
+          </div>
+        </div>
+      </div>
+
+      <div class="grid-2" style="gap: 16px; margin-top: 6px;">
+        <div>
+          <h3 class="sub-heading" style="margin-top:0;">4.3 Search History (<span class="mono">/history</span>)</h3>
+          <p style="font-size: 12px; color: var(--slate-700); margin-bottom: 8px;">
+            Mencatat seluruh riwayat sesi pencarian keyword maupun import domain. Pengguna dapat memfilter berdasarkan tanggal/status, melihat domain hasil temuan, menjalankan ulang pencarian (<em>Re-run</em>), atau mengunduh CSV hasil sesi tersebut.
+          </p>
+          <div class="screenshot-block" style="margin-bottom:0;">
+            <div class="screenshot-header">
+              <span class="mono">https://wpscout.1slabs.my.id/history</span>
+            </div>
+            <img src="assets/wpscout-11-history.png" alt="Search History" />
+          </div>
+        </div>
+
+        <div>
+          <h3 class="sub-heading" style="margin-top:0;">4.4 Export Center (<span class="mono">/export</span>)</h3>
+          <p style="font-size: 12px; color: var(--slate-700); margin-bottom: 8px;">
+            Mendukung ekspor CSV untuk <em>All Domains, WordPress Only, Non-WordPress, Selected Domains, Security Findings,</em> dan <em>Technology Inventory</em> dengan fitur kustomisasi kolom, <strong>Live Preview Table</strong>, dan proteksi CSV Injection.
+          </p>
+          <div class="screenshot-block" style="margin-bottom:0;">
+            <div class="screenshot-header">
+              <span class="mono">https://wpscout.1slabs.my.id/export</span>
+            </div>
+            <img src="assets/wpscout-12-export.png" alt="Export Center" />
+          </div>
+        </div>
+      </div>
+
+      <div class="page-footer">
+        <span>WPScout by 1sLabs — Proposal &amp; Dokumentasi Lengkap</span>
+        <span>Halaman 6</span>
+      </div>
+    </section>
+
+    <!-- =====================================================================
+         HALAMAN 7: PENGATURAN SISTEM, PANDUAN INSTALASI & ARSITEKTUR TEKNIS
+    ====================================================================== -->
+    <section class="page-sheet">
+      <div class="section-tag">Bagian 03 — Konfigurasi Sistem &amp; Panduan Instalasi</div>
+      <h2 class="section-title">5. Pengaturan Sistem (<span class="mono">/settings</span>) &amp; Panduan Instalasi</h2>
+      <p class="section-subtitle">
+        Aplikasi dirancang agar sangat mudah dikonfigurasi melalui antarmuka web dan dapat dijalankan baik di komputer lokal (Windows/macOS/Linux) maupun pada 1 VPS.
+      </p>
+
+      <div class="grid-2" style="gap: 18px; align-items: start;">
+        <div>
+          <h3 class="sub-heading" style="margin-top:0;">5.1 Halaman Pengaturan Sistem (<span class="mono">/settings</span>)</h3>
+          <p style="font-size: 12px; color: var(--slate-700); margin-bottom: 8px;">
+            Terbagi ke dalam 5 tab terorganisir:
+          </p>
+          <ul class="clean-list" style="font-size: 12px;">
+            <li><strong>General Settings:</strong> Nama aplikasi, bahasa default, zona waktu, dan opsi auto-scan.</li>
+            <li><strong>Discovery Settings:</strong> Jumlah maksimum domain per proses, timeout HTTP, jeda pemeriksaan (<em>request delay ms</em>), jumlah retry otomatis, serta API key provider pencarian opsional.</li>
+            <li><strong>Detection Settings:</strong> Ambang batas <em>confidence threshold</em> dan sakelar modul deteksi (HTML Meta, REST API <code>/wp-json/</code>, Asset Path, Security Headers).</li>
+            <li><strong>Database Settings:</strong> Status koneksi database aktif (SQLite lokal atau MySQL/MariaDB) lengkap dengan tombol <strong>Test Database Connection</strong>.</li>
+            <li><strong>Security Settings:</strong> Durasi sesi login JWT, proteksi SSRF, dan manajemen token API yang disamarkan (<em>server-masked</em>).</li>
+          </ul>
+        </div>
+
+        <div>
+          <div class="screenshot-block" style="margin-top:0; margin-bottom:0;">
+            <div class="screenshot-header">
+              <span class="mono">https://wpscout.1slabs.my.id/settings</span>
+              <span>Modul 10 — Settings</span>
+            </div>
+            <img src="assets/wpscout-13-settings.png" alt="System Settings Page" />
+          </div>
+        </div>
+      </div>
+
+      <h3 class="sub-heading">5.2 Panduan Instalasi Cepat (Komputer Lokal / Single VPS)</h3>
+      <div class="grid-2" style="gap: 16px;">
+        <div class="info-card">
+          <div class="card-title">A. Menjalankan Backend (Python FastAPI)</div>
+          <p style="font-size: 11.5px; color: var(--slate-600); margin-bottom: 6px;">
+            Secara default menggunakan database lokal <strong>SQLite</strong> (<code>wpscout.db</code>) tanpa perlu menginstal database server tambahan, atau ubah <code>DATABASE_URL</code> di <code>.env</code> untuk menggunakan <strong>MySQL / MariaDB</strong>:
+          </p>
+          <div class="code-box" style="margin-bottom:0;">cd WPScout/backend
+pip install -r requirements.txt
+cp .env.example .env
+python -m uvicorn app.main:app --host 127.0.0.1 --port 8005</div>
+        </div>
+
+        <div class="info-card">
+          <div class="card-title">B. Menjalankan Frontend (React + Vite)</div>
+          <p style="font-size: 11.5px; color: var(--slate-600); margin-bottom: 6px;">
+            Jalankan server pengembangan atau build menjadi aset statis siap produksi untuk Nginx / Apache / LiteSpeed:
+          </p>
+          <div class="code-box" style="margin-bottom:0;">cd WPScout/frontend
+npm install
+npm run dev       # Mode lokal (http://localhost:5175)
+npm run build     # Build produksi ke folder dist/</div>
+        </div>
+      </div>
+
+      <h3 class="sub-heading">5.3 Ringkasan Endpoint REST API</h3>
+      <table class="doc-table" style="margin-bottom: 0;">
+        <thead>
+          <tr>
+            <th>Modul</th>
+            <th>Endpoint Utama</th>
+            <th>Fungsi</th>
+          </tr>
+        </thead>
+        <tbody>
+          <tr>
+            <td><strong>Auth &amp; Profile</strong></td>
+            <td class="mono">POST /api/auth/login | GET /api/auth/me | PUT /api/auth/profile</td>
+            <td>Autentikasi sesi JWT, informasi profil pengguna, dan rotasi password.</td>
+          </tr>
+          <tr>
+            <td><strong>Dashboard</strong></td>
+            <td class="mono">GET /api/dashboard/statistics | /activity | /recent</td>
+            <td>Kalkulasi 6 kartu statistik real-time, grafik aktivitas, dan riwayat operasi terbaru.</td>
+          </tr>
+          <tr>
+            <td><strong>Discovery</strong></td>
+            <td class="mono">POST /api/discovery/start | /import | /query-preview | GET /tasks/{id}</td>
+            <td>Eksekusi pencarian domain, import &amp; deduplikasi TXT/CSV, serta pantauan progress real-time.</td>
+          </tr>
+          <tr>
+            <td><strong>Domains &amp; Scan</strong></td>
+            <td class="mono">GET /api/domains | GET /api/domains/{id} | POST /api/domains/{id}/scan</td>
+            <td>Eksplorasi domain dengan 9 filter, detail analisis website, dan pemindaian HTTP langsung.</td>
+          </tr>
+          <tr>
+            <td><strong>Tech, Security, Export</strong></td>
+            <td class="mono">GET /api/technologies/overview | /security/overview | POST /api/export/csv</td>
+            <td>Inventaris teknologi, pencocokan CVE keamanan pasif, serta unduhan/preview laporan CSV.</td>
+          </tr>
+        </tbody>
+      </table>
+
+      <div class="page-footer">
+        <span>WPScout by 1sLabs — Proposal &amp; Dokumentasi Lengkap</span>
+        <span>Halaman 7</span>
+      </div>
+    </section>
+
+    <!-- =====================================================================
+         HALAMAN 8: PENAWARAN INVESTASI, TIMELINE, DELIVERABLES & GARANSI
+    ====================================================================== -->
+    <section class="page-sheet">
+      <div class="section-tag">Bagian 04 — Penawaran Komersial, Alur Kustomisasi &amp; Garansi</div>
+      <h2 class="section-title">6. Estimasi Waktu, Penawaran Biaya &amp; Alur Penyesuaian (Adjustment)</h2>
+      <p class="section-subtitle">
+        Aplikasi yang ditampilkan pada demo <span class="mono">https://wpscout.1slabs.my.id/</span> adalah produk jadi sebagai gambaran besar kemampuan sistem. Apabila ada kustomisasi, kita diskusikan terlebih dahulu kebutuhannya baru kemudian dieksekusi dan di-adjust sesuai kebutuhan Anda.
+      </p>
+
+      <div class="grid-3" style="margin-bottom: 18px;">
+        <div class="info-card-blue" contenteditable="true">
+          <div style="font-size: 11px; font-weight: 700; text-transform: uppercase; color: var(--blue);">Alur &amp; Estimasi Eksekusi</div>
+          <div style="font-size: 20px; font-weight: 800; color: var(--navy); margin: 4px 0;">Diskusi &rarr; Eksekusi</div>
+          <div style="font-size: 11.5px; color: var(--slate-600);">
+            Produk dasar sudah jadi (siap demo). Setelah diskusi kebutuhan kustomisasi disepakati, eksekusi adjustment &amp; deployment hanya membutuhkan <strong>3 – 5 Hari Kerja</strong>.
+          </div>
+        </div>
+
+        <div class="info-card-emerald" contenteditable="true">
+          <div style="font-size: 11px; font-weight: 700; text-transform: uppercase; color: var(--emerald);">Penawaran Biaya (All-In Package)</div>
+          <div style="font-size: 22px; font-weight: 800; color: var(--navy); margin: 4px 0;">Rp 4.500.000</div>
+          <div style="font-size: 11.5px; color: var(--slate-600);">
+            Mencakup Produk Jadi + Eksekusi Kustomisasi/Adjustment Sesuai Hasil Diskusi, Full Source Code, Database, Setup VPS/Lokal, Dokumentasi, &amp; Garansi 14 Hari.
+          </div>
+        </div>
+
+        <div class="info-card" contenteditable="true">
+          <div style="font-size: 11px; font-weight: 700; text-transform: uppercase; color: var(--slate-500);">Garansi &amp; Dukungan Teknis</div>
+          <div style="font-size: 22px; font-weight: 800; color: var(--navy); margin: 4px 0;">14 Hari Garansi</div>
+          <div style="font-size: 11.5px; color: var(--slate-600);">
+            Jaminan penuh perbaikan bug (<em>bug fixing &amp; stabilization</em>) selama 14 hari setelah serah terima, ditambah pendampingan penggunaan.
+          </div>
+        </div>
+      </div>
+
+      <h3 class="sub-heading">6.1 Ruang Lingkup Adjustment &amp; Kustomisasi (Diskusi &rarr; Eksekusi)</h3>
+      <p style="font-size: 12.5px; color: var(--slate-700); margin-bottom: 10px;" contenteditable="true">
+        Apa yang tampil di <span class="mono">https://wpscout.1slabs.my.id/</span> saat ini adalah <strong>demo gambaran besar</strong>. Sebelum serah terima akhir, kita akan berdiskusi untuk menentukan bagian mana yang perlu dipertahankan, disederhanakan, atau disesuaikan (<em>adjusted</em>) sebelum kami eksekusi, contohnya:
+      </p>
+      <div class="grid-2" style="gap: 12px; margin-bottom: 18px;">
+        <div class="info-card" contenteditable="true">
+          <div class="card-title">1. Kustomisasi Sumber Pencarian &amp; Dorking</div>
+          <p style="font-size: 12px; color: var(--slate-600);">
+            Penambahan preset query dorking khusus, daftar TLD negara/sektor tertentu, atau penyesuaian sumber pencari domain sesuai target riset Anda.
+          </p>
+        </div>
+        <div class="info-card" contenteditable="true">
+          <div class="card-title">2. Kustomisasi Indikator Deteksi &amp; Kolom CSV</div>
+          <p style="font-size: 12px; color: var(--slate-600);">
+            Penambahan deteksi plugin/tema spesifik, ekstraksi metadata tambahan dari halaman website, atau penyesuaian format kolom ekspor CSV/Excel.
+          </p>
+        </div>
+        <div class="info-card" contenteditable="true">
+          <div class="card-title">3. Whitelabel / Penyesuaian Nama &amp; Logo</div>
+          <p style="font-size: 12px; color: var(--slate-600);">
+            Penggantian nama aplikasi, warna antarmuka, atau logo pada dashboard sesuai identitas internal tim/perusahaan Anda.
+          </p>
+        </div>
+        <div class="info-card" contenteditable="true">
+          <div class="card-title">4. Opsi Deployment (VPS atau 1-Click Local Desktop)</div>
+          <p style="font-size: 12px; color: var(--slate-600);">
+            Dapat di-deploy ke VPS/cPanel Anda (dengan MySQL) maupun dikemas dengan peluncur 1-klik di komputer lokal Windows/macOS/Linux (dengan SQLite).
+          </p>
+        </div>
+      </div>
+
+      <h3 class="sub-heading">6.2 Daftar Deliverables Lengkap yang Akan Anda Terima</h3>
+      <table class="doc-table">
+        <thead>
+          <tr>
+            <th style="width: 6%;">No</th>
+            <th style="width: 34%;">Item Deliverable</th>
+            <th style="width: 60%;">Keterangan</th>
+          </tr>
+        </thead>
+        <tbody>
+          <tr>
+            <td class="mono">01</td>
+            <td><strong>Aplikasi Web Siap Jalan</strong></td>
+            <td>Aplikasi penuh yang sudah teruji stabil dan dapat langsung dijalankan di VPS maupun komputer lokal.</td>
+          </tr>
+          <tr>
+            <td class="mono">02</td>
+            <td><strong>Full Source Code (Frontend &amp; Backend)</strong></td>
+            <td>100% kode sumber terbuka tanpa enkripsi (React + TypeScript Frontend &amp; Python FastAPI Backend).</td>
+          </tr>
+          <tr>
+            <td class="mono">03</td>
+            <td><strong>Database Schema &amp; File Migrasi</strong></td>
+            <td>File SQL skema database (<code>001_initial_schema.sql</code>) yang kompatibel penuh dengan SQLite &amp; MySQL/MariaDB.</td>
+          </tr>
+          <tr>
+            <td class="mono">04</td>
+            <td><strong>Panduan Instalasi &amp; Penggunaan</strong></td>
+            <td>Dokumentasi lengkap langkah instalasi lokal, deployment VPS, dokumentasi REST API, serta panduan pengguna (PDF &amp; Markdown).</td>
+          </tr>
+          <tr>
+            <td class="mono">05</td>
+            <td><strong>Demonstrasi Fitur &amp; Garansi 14 Hari</strong></td>
+            <td>Akses demo live di <code>https://wpscout.1slabs.my.id/</code>, sesi walkthrough fitur, dan garansi perbaikan bug selama 14 hari penuh.</td>
+          </tr>
+        </tbody>
+      </table>
+
+      <div style="margin-top: 20px; background: var(--navy); color: var(--white); border-radius: 12px; padding: 20px 24px; display: flex; justify-content: space-between; align-items: center;">
+        <div contenteditable="true">
+          <div style="font-size: 14px; font-weight: 800; color: #38bdf8;">Mari Diskusikan Kebutuhan Kustomisasi Anda!</div>
+          <div style="font-size: 12px; color: #cbd5e1; margin-top: 3px;">
+            Silakan coba langsung aplikasi live kami di <strong>https://wpscout.1slabs.my.id/</strong> (Login: <code>admin</code> / <code>WPScout@1sLabs2026!</code>) dan beri tahu kami bagian mana yang ingin disesuaikan.
+          </div>
+        </div>
+        <div style="text-align: right; shrink: 0;" contenteditable="true">
+          <div style="font-size: 13px; font-weight: 700;">1sLabs Studio</div>
+          <div class="mono" style="font-size: 11.5px; color: #93c5fd;">https://1slabs.my.id</div>
+          <div class="mono" style="font-size: 11.5px; color: #cbd5e1;">info@1slabs.my.id</div>
+        </div>
+      </div>
+
+      <div class="page-footer">
+        <span>WPScout by 1sLabs — Proposal &amp; Dokumentasi Lengkap</span>
+        <span>Halaman 8</span>
+      </div>
+    </section>
+
+  </div>
+
+  <script>
+    function toggleEditMode() {
+      document.body.classList.toggle('edit-mode');
+      var isEdit = document.body.classList.contains('edit-mode');
+      var btn = document.getElementById('edit-btn');
+      if (btn) {
+        btn.classList.toggle('active', isEdit);
+        btn.textContent = isEdit
+          ? 'MODE EDIT: ON (Klik Teks/Harga untuk Mengubah)'
+          : 'MODE EDIT: OFF (Klik untuk Edit Harga/Klien)';
+      }
+    }
+  </script>
+</body>
+</html>
+

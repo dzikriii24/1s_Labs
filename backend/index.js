@@ -200,6 +200,14 @@ if (process.env.NODE_ENV !== 'test') {
     recoverStaleQueueItems().catch(() => {});
   }, 5000).unref();
   startInternalScheduler(60000);
+
+  // In-Process Autonomous Resource & NPROC Thread Guard (zero extra Node process overhead)
+  const { resourceOptimizerService } = require('./src/services/resourceOptimizer.service');
+  setInterval(() => {
+    resourceOptimizerService.runOptimization({ triggerType: 'auto' }).catch((err) => {
+      console.warn('[In-Process ResourceOptimizer Notice]:', err.message);
+    });
+  }, 2 * 60 * 1000).unref();
 }
 
 // Start Server (Passenger and Standalone compatible)

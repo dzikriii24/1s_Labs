@@ -109,6 +109,8 @@ def main():
     sftp_mkdir_p(f"{BACKEND_REMOTE}/tmp")
     sftp_mkdir_p(f"{BACKEND_REMOTE}/uploads/proofs")
     sftp_mkdir_p(f"{BACKEND_REMOTE}/uploads/blog")
+    sftp_mkdir_p(f"{BACKEND_REMOTE}/uploads/hr/resumes")
+    sftp_mkdir_p(f"{BACKEND_REMOTE}/uploads/hr/onboarding")
 
     backend_src_local = os.path.join(BACKEND_LOCAL, "src")
     backend_src_remote = f"{BACKEND_REMOTE}/src".replace('\\', '/')

@@ -1,6 +1,6 @@
 import React, { Suspense } from 'react'
 import { HelmetProvider } from 'react-helmet-async'
-import { BrowserRouter, Routes, Route, Navigate, useLocation } from 'react-router-dom'
+import { BrowserRouter, Routes, Route, Navigate, useLocation, useParams } from 'react-router-dom'
 import { Header } from './components/layout/Header'
 import { Stats } from './components/sections/Stats'
 import { About } from './components/sections/About'
@@ -33,8 +33,11 @@ const DocumentationPage = React.lazy(() => import('./pages/DocumentationPage').t
 const MeetingSchedulePage = React.lazy(() => import('./pages/MeetingSchedulePage').then(m => ({ default: m.MeetingSchedulePage })));
 const CandidateInterviewSchedulePage = React.lazy(() => import('./pages/CandidateInterviewSchedulePage').then(m => ({ default: m.CandidateInterviewSchedulePage })));
 const WorkplacePolicyPage = React.lazy(() => import('./pages/WorkplacePolicyPage').then(m => ({ default: m.WorkplacePolicyPage })));
+const DigitalMarketingPlaybookPage = React.lazy(() => import('./pages/DigitalMarketingPlaybookPage').then(m => ({ default: m.DigitalMarketingPlaybookPage })));
 const BlogListPage = React.lazy(() => import('./pages/BlogListPage').then(m => ({ default: m.BlogListPage })));
 const BlogDetailPage = React.lazy(() => import('./pages/BlogDetailPage').then(m => ({ default: m.BlogDetailPage })));
+const CareersPage = React.lazy(() => import('./pages/CareersPage').then(m => ({ default: m.CareersPage })));
+const EmployeeOnboardingPage = React.lazy(() => import('./pages/EmployeeOnboardingPage').then(m => ({ default: m.EmployeeOnboardingPage })));
 
 // Loading spinner fallback during chunk loading
 function PageLoadingFallback() {
@@ -61,6 +64,11 @@ function ScrollToTop() {
   return null
 }
 
+function AdminCandidateRedirect() {
+  const { candidateId } = useParams();
+  return <Navigate to={`/admin?tab=hr-candidates&candidateId=${candidateId || ''}`} replace />;
+}
+
 function HomePage() {
   return (
     <div className="min-h-screen bg-white dark:bg-gray-900 transition-colors duration-300 py-4 px-4 sm:px-8">
@@ -75,10 +83,10 @@ function HomePage() {
             <HeroParallax />
           </div>
 
-          {/* Stats Section */}
-          <div className="rounded-[2rem] overflow-hidden shadow-xl border border-gray-200 dark:border-gray-700 bg-gray-50 dark:bg-gray-800">
+          {/* Stats Section (Hidden) */}
+          {/* <div className="rounded-[2rem] overflow-hidden shadow-xl border border-gray-200 dark:border-gray-700 bg-gray-50 dark:bg-gray-800">
             <Stats />
-          </div>
+          </div> */}
 
           {/* About & Pay Once Section */}
           <div className="rounded-[2rem] overflow-hidden shadow-xl border border-gray-200 dark:border-gray-700 bg-gray-50 dark:bg-gray-800">
@@ -149,10 +157,21 @@ function App() {
                 {/* Candidate Interview Self-Scheduling Public Routes */}
                 <Route path="/interview/schedule/:token" element={<CandidateInterviewSchedulePage />} />
                 <Route path="/interview/schedule" element={<CandidateInterviewSchedulePage />} />
+
+                {/* Public Careers & Personalized Employee Onboarding Routes */}
+                <Route path="/careers" element={<CareersPage />} />
+                <Route path="/karir" element={<Navigate to="/careers" replace />} />
+                <Route path="/onboarding/:token" element={<EmployeeOnboardingPage />} />
                 
                 {/* Workplace & Remote Policy (LinkedIn Company Page & Public) */}
                 <Route path="/workplace-policy" element={<WorkplacePolicyPage />} />
                 <Route path="/kebijakan-tempat-kerja" element={<Navigate to="/workplace-policy" replace />} />
+
+                {/* Digital Marketing Documentation & Sales Enablement Playbook */}
+                <Route path="/digital-marketing" element={<DigitalMarketingPlaybookPage />} />
+                <Route path="/digital-marketing-playbook" element={<Navigate to="/digital-marketing" replace />} />
+                <Route path="/marketing-playbook" element={<Navigate to="/digital-marketing" replace />} />
+                <Route path="/playbook" element={<Navigate to="/digital-marketing" replace />} />
                 
                 {/* Documentation Center Routes */}
                 <Route path="/docs" element={<DocumentationPage />} />
@@ -183,6 +202,7 @@ function App() {
 
                 {/* Admin Portal Route */}
                 <Route path="/admin" element={<AdminDashboardPage />} />
+                <Route path="/admin/hr/candidates/:candidateId" element={<AdminCandidateRedirect />} />
 
                 <Route path="*" element={<Navigate to="/" replace />} />
               </Routes>

@@ -2,7 +2,12 @@ const { execFile } = require('child_process');
 const fs = require('fs');
 const path = require('path');
 const { query } = require('../db');
-const { resourceService, systemProcessService, execUapi } = require('./cpanel.service');
+const {
+  resourceService,
+  systemProcessService,
+  execUapi,
+  scanProcZeroFork
+} = require('./cpanel.service');
 const { sendMail } = require('./email.service');
 
 // Constants
@@ -144,10 +149,17 @@ class ResourceOptimizerService {
     const diskMetric = usageMap['disk_usage'] || { usage: 0 };
     const mysqlDiskMetric = usageMap['cachedmysqldiskusage'] || { usage: 0 };
 
+    // Zero-fork /proc scan ensures accurate process & thread (NLWP) count even if UAPI fork fails
+    const procScan = scanProcZeroFork();
+    const effectiveNprocUsage = Math.max(
+      Number(nprocMetric.usage) || 0,
+      procScan.totalThreads || 0
+    );
+
     const cpuPct = Math.min(100, Math.round(Number(cpuMetric.usage) || 0));
     const memPct = Math.min(100, Math.round(((Number(memMetric.usage) || 0) / MEMORY_LIMIT_BYTES) * 100));
     const epPct = Math.min(100, Math.round(((Number(epMetric.usage) || 0) / EP_LIMIT) * 100));
-    const nprocPct = Math.min(100, Math.round(((Number(nprocMetric.usage) || 0) / NPROC_LIMIT) * 100));
+    const nprocPct = Math.min(100, Math.round((effectiveNprocUsage / NPROC_LIMIT) * 100));
     const ioPct = Math.min(100, Math.round(((Number(ioMetric.usage) || 0) / IO_LIMIT_BYTES) * 100));
     const iopsPct = Math.min(100, Math.round(((Number(iopsMetric.usage) || 0) / IOPS_LIMIT) * 100));
 
@@ -178,7 +190,9 @@ class ResourceOptimizerService {
         percent: epPct
       },
       processes: {
-        used: Number(nprocMetric.usage) || 0,
+        used: effectiveNprocUsage,
+        process_count: procScan.totalProcs || 0,
+        thread_count: procScan.totalThreads || 0,
         limit: NPROC_LIMIT,
         percent: nprocPct
       },
@@ -373,9 +387,24 @@ class ResourceOptimizerService {
             // Parse app name from lsnode
             let appName = null;
             if (isLsnode) {
-              const match = args.match(/lsnode:\/home\/u1zh8984\/([^\s/]+)/);
-              if (match) appName = match[1];
+              const match = args.match(/lsnode:\/home\/u1zh8984\/(.+?)\/?$/);
+              if (match) appName = match[1].replace(/\/+$/, '');
             }
+
+            if (isLsnode && appName) {
+              if (!appWorkers[appName]) appWorkers[appName] = [];
+              appWorkers[appName].push({ pid, cpu, mem, rssKb, elapsed, args, isCurrentProcess });
+            }
+
+            const isDanglingStdin =
+              args.includes("tr -d '\\r'") ||
+              args === 'bash -s' ||
+              args.endsWith('/node -') ||
+              args === 'node -';
+            const isHungCron =
+              (args.includes('run_content_automation_cron.js') || args.includes('run_resource_optimizer.js')) &&
+              !elapsed.startsWith('00:00') &&
+              !elapsed.startsWith('00:01');
 
             // Classification
             let category = 'background';
@@ -386,6 +415,10 @@ class ResourceOptimizerService {
               category = 'critical';
               prunable = false;
               safetyReason = 'Master 1sLabs API Backend (Active Server)';
+            } else if (isDanglingStdin || isHungCron) {
+              category = 'idle_unnecessary';
+              prunable = true;
+              safetyReason = 'Hung CLI / Stdin / Cron Process';
             } else if (isSsh) {
               category = 'critical';
               prunable = false;
@@ -407,11 +440,6 @@ class ResourceOptimizerService {
               category = 'critical';
               prunable = false;
               safetyReason = `Live Web Application Worker (${appName || 'node app'})`;
-
-              if (appName) {
-                if (!appWorkers[appName]) appWorkers[appName] = [];
-                appWorkers[appName].push({ pid, cpu, mem, rssKb, elapsed, args });
-              }
             } else if (isBackupJob || isScraper) {
               category = 'background';
               prunable = false; // Throttled or deferred, not killed
@@ -445,16 +473,19 @@ class ResourceOptimizerService {
             });
           }
 
-          // Evaluate duplicate workers: if an app has > 1 worker and resource is stressed,
-          // the older worker with 0% CPU can be safely recycled (SIGTERM).
+          // Evaluate duplicate workers: if an app has > 1 worker, keep the active/current worker
+          // and mark any redundant duplicate worker as recyclable via SIGTERM.
           Object.entries(appWorkers).forEach(([app, workers]) => {
             if (workers.length > 1) {
-              // Sort by CPU ascending (lowest CPU first)
-              const sorted = [...workers].sort((a, b) => a.cpu - b.cpu);
-              // Mark excess worker as idle_duplicate
+              // Sort so active/current worker is LAST (kept), and non-current low-CPU duplicates come first
+              const sorted = [...workers].sort((a, b) => {
+                if (a.isCurrentProcess !== b.isCurrentProcess) return a.isCurrentProcess ? 1 : -1;
+                return a.cpu - b.cpu;
+              });
               for (let w = 0; w < sorted.length - 1; w++) {
+                if (sorted[w].isCurrentProcess) continue;
                 const dup = procs.find((p) => p.pid === sorted[w].pid);
-                if (dup && dup.cpu === 0) {
+                if (dup) {
                   dup.category = 'idle_unnecessary';
                   dup.prunable = true;
                   dup.isDuplicateWorker = true;
@@ -632,23 +663,30 @@ class ResourceOptimizerService {
     // Level-specific optimizations
     switch (evaluation.level) {
       case 'level_1_normal': {
-        // Normal: Routine light housekeeping
+        // Normal: Routine light housekeeping + prune any duplicate workers or hung processes
         const cleanupActions = await this.performSafeCleanup(dryRun);
         actionsTaken.push(...cleanupActions);
+
+        const staleOrDuplicates = processes.filter((p) => p.prunable);
+        for (const p of staleOrDuplicates) {
+          const res = await this.safeTerminate(p.pid, `Cleanup redundant/hung process (${p.safetyReason})`, dryRun);
+          if (res.success) {
+            actionsTaken.push({ action: p.isDuplicateWorker ? 'recycle_duplicate_worker' : 'prune_dangling', pid: p.pid, app: p.appName, details: res.message });
+          }
+        }
         break;
       }
 
       case 'level_2_warning': {
-        // Warning: Safe housekeeping & log rotation
+        // Warning: Safe housekeeping & log rotation + prune duplicates and dangling processes
         const cleanupActions = await this.performSafeCleanup(dryRun);
         actionsTaken.push(...cleanupActions);
 
-        // Check for dangling sleep/tail/zombie processes
-        const zombies = processes.filter((p) => p.category === 'idle_unnecessary' && !p.isDuplicateWorker);
-        for (const z of zombies) {
-          const res = await this.safeTerminate(z.pid, 'Cleanup dangling process', dryRun);
+        const prunables = processes.filter((p) => p.prunable);
+        for (const z of prunables) {
+          const res = await this.safeTerminate(z.pid, `Cleanup process (${z.safetyReason})`, dryRun);
           if (res.success) {
-            actionsTaken.push({ action: 'prune_dangling', pid: z.pid, details: res.message });
+            actionsTaken.push({ action: z.isDuplicateWorker ? 'recycle_duplicate_worker' : 'prune_dangling', pid: z.pid, app: z.appName, details: res.message });
           }
         }
         break;

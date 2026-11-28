@@ -12,6 +12,8 @@ const {
 } = require('../services/hrEmail.service');
 const { syncHRInbox } = require('../services/hrInboundEmail.service');
 const { formatTextToEmailHtml, htmlToFormattedText } = require('../utils/emailFormatter');
+const { resolveDepartmentRecord } = require('../services/hrDocument.service');
+const { publicRouter: hrExtendedPublicRouter, adminRouter: hrExtendedAdminRouter } = require('./hrExtended.routes');
 
 function cleanMojibake(text) {
   if (!text) return '';
@@ -432,6 +434,9 @@ router.post('/public/interview/:token/book', async (req, res) => {
   }
 });
 
+// Mount Extended Public Careers & Onboarding Routes (No Auth Required)
+router.use('/', hrExtendedPublicRouter);
+
 // ========================================================
 // 2. PROTECTED ADMIN HR ENDPOINTS (Require Authentication)
 // ========================================================
@@ -448,6 +453,9 @@ router.use((req, res, next) => {
     message: 'Akses terbatas untuk Administrator dan HR Manager.'
   });
 });
+
+// Mount Extended Admin HR, Onboarding, Contracts, Verification & Employees Routes
+router.use('/', hrExtendedAdminRouter);
 
 // --------------------------------------------------------
 // A. DASHBOARD & ANALYTICS STATS
@@ -616,7 +624,23 @@ router.get('/positions', async (req, res) => {
 
 router.post('/positions', async (req, res) => {
   try {
-    const { name, department, employment_type, location, description, requirements, status = 'active' } = req.body;
+    const {
+      name,
+      department,
+      employment_type,
+      work_arrangement = 'remote',
+      location,
+      description,
+      responsibilities,
+      requirements,
+      benefits,
+      compensation_info,
+      application_deadline,
+      quota,
+      category,
+      is_public = 1,
+      status = 'active'
+    } = req.body;
 
     if (!name || !name.trim()) {
       return res.status(400).json({ success: false, message: 'Nama posisi wajib diisi.' });
@@ -626,25 +650,35 @@ router.post('/positions', async (req, res) => {
     }
 
     const cleanName = sanitize(name).slice(0, 190);
-    const cleanDept = sanitize(department).slice(0, 100);
+    const resolvedDept = await resolveDepartmentRecord(query, sanitize(department));
+    const cleanDept = resolvedDept.name.slice(0, 100);
     const cleanType = ['full_time', 'part_time', 'contract', 'freelance', 'internship'].includes(employment_type)
       ? employment_type
       : 'full_time';
+    const cleanArrangement = ['remote', 'hybrid', 'onsite'].includes(work_arrangement)
+      ? work_arrangement
+      : 'remote';
     const cleanLoc = sanitize(location || 'Remote / Bandung').slice(0, 100);
     const cleanDesc = description ? sanitize(description).slice(0, 5000) : null;
+    const cleanResp = responsibilities ? sanitize(responsibilities).slice(0, 5000) : null;
     const cleanReq = requirements ? sanitize(requirements).slice(0, 5000) : null;
+    const cleanBen = benefits ? sanitize(benefits).slice(0, 5000) : null;
+    const cleanComp = compensation_info ? sanitize(compensation_info).slice(0, 255) : null;
+    const cleanDeadline = application_deadline || null;
+    const cleanQuota = quota ? parseInt(quota, 10) || null : null;
+    const cleanCat = category ? sanitize(category).slice(0, 100) : cleanDept;
     const cleanStatus = ['active', 'inactive', 'closed'].includes(status) ? status : 'active';
 
     const insertRes = await query(
       `INSERT INTO hr_positions 
-       (name, department, employment_type, location, description, requirements, status, created_at)
-       VALUES (?, ?, ?, ?, ?, ?, ?, NOW())`,
-      [cleanName, cleanDept, cleanType, cleanLoc, cleanDesc, cleanReq, cleanStatus]
+       (name, department, employment_type, work_arrangement, location, description, responsibilities, requirements, benefits, compensation_info, application_deadline, quota, category, is_public, status, created_at)
+       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, NOW())`,
+      [cleanName, cleanDept, cleanType, cleanArrangement, cleanLoc, cleanDesc, cleanResp, cleanReq, cleanBen, cleanComp, cleanDeadline, cleanQuota, cleanCat, is_public ? 1 : 0, cleanStatus]
     );
 
     return res.json({
       success: true,
-      message: 'Posisi rekrutmen berhasil ditambahkan!',
+      message: 'Lowongan / posisi rekrutmen berhasil ditambahkan!',
       position: { id: insertRes.insertId, name: cleanName, department: cleanDept, status: cleanStatus }
     });
   } catch (err) {
@@ -655,31 +689,60 @@ router.post('/positions', async (req, res) => {
 
 router.put('/positions/:id', async (req, res) => {
   try {
-    const { name, department, employment_type, location, description, requirements, status } = req.body;
+    const {
+      name,
+      department,
+      employment_type,
+      work_arrangement,
+      location,
+      description,
+      responsibilities,
+      requirements,
+      benefits,
+      compensation_info,
+      application_deadline,
+      quota,
+      category,
+      is_public,
+      status
+    } = req.body;
     const posId = req.params.id;
 
     if (!name || !name.trim()) {
       return res.status(400).json({ success: false, message: 'Nama posisi wajib diisi.' });
     }
 
+    const resolvedDept = await resolveDepartmentRecord(query, sanitize(department));
+    const canonicalDept = resolvedDept.name.slice(0, 100);
+
     await query(
       `UPDATE hr_positions 
-       SET name = ?, department = ?, employment_type = ?, location = ?,
-           description = ?, requirements = ?, status = ?, updated_at = NOW()
+       SET name = ?, department = ?, employment_type = ?, work_arrangement = ?, location = ?,
+            description = ?, responsibilities = ?, requirements = ?, benefits = ?,
+            compensation_info = ?, application_deadline = ?, quota = ?, category = ?,
+            is_public = ?, status = ?, updated_at = NOW()
        WHERE id = ?`,
       [
         sanitize(name).slice(0, 190),
-        sanitize(department).slice(0, 100),
+        canonicalDept,
         employment_type || 'full_time',
+        work_arrangement || 'remote',
         sanitize(location || 'Remote').slice(0, 100),
         description ? sanitize(description).slice(0, 5000) : null,
+        responsibilities ? sanitize(responsibilities).slice(0, 5000) : null,
         requirements ? sanitize(requirements).slice(0, 5000) : null,
+        benefits ? sanitize(benefits).slice(0, 5000) : null,
+        compensation_info ? sanitize(compensation_info).slice(0, 255) : null,
+        application_deadline || null,
+        quota ? parseInt(quota, 10) || null : null,
+        category ? sanitize(category).slice(0, 100) : canonicalDept,
+        is_public !== undefined ? (is_public ? 1 : 0) : 1,
         status || 'active',
         posId
       ]
     );
 
-    return res.json({ success: true, message: 'Posisi berhasil diperbarui.' });
+    return res.json({ success: true, message: 'Lowongan / posisi berhasil diperbarui.' });
   } catch (err) {
     return res.status(500).json({ success: false, message: 'Gagal memperbarui posisi.' });
   }
@@ -773,11 +836,24 @@ router.get('/candidates', async (req, res) => {
     const [countRow] = await query(`SELECT COUNT(*) AS total FROM hr_candidates c ${whereClause}`, params);
     const total = Number(countRow?.total || 0);
 
-    // Candidates Data
+    // Candidates Data with Onboarding, NDA, SPK, Interview & Employee status
     const candidates = await query(
-      `SELECT c.*, p.name AS position_name, p.department
+      `SELECT c.*, p.name AS position_name, p.department,
+              o.completion_percentage AS onboarding_completion,
+              o.administration_status AS onboarding_admin_status,
+              o.nda_status AS onb_nda_status,
+              o.spk_status AS onb_spk_status,
+              o.candidate_signature_status,
+              o.pm_signature_status,
+              o.hr_verification_status,
+              o.employee_activation_status,
+              emp.employee_id AS active_employee_code,
+              emp.employment_status AS active_employment_status,
+              (SELECT i.status FROM hr_interviews i WHERE i.candidate_id = c.id ORDER BY i.id DESC LIMIT 1) AS latest_interview_status
        FROM hr_candidates c
        LEFT JOIN hr_positions p ON c.position_id = p.id
+       LEFT JOIN hr_employee_onboarding o ON c.id = o.candidate_id
+       LEFT JOIN hr_employees emp ON c.id = emp.candidate_id
        ${whereClause}
        ORDER BY ${safeSort} ${safeOrder}
        LIMIT ? OFFSET ?`,
@@ -933,7 +1009,23 @@ router.post('/candidates', async (req, res) => {
 
 router.put('/candidates/:id', async (req, res) => {
   try {
-    const { full_name, email, phone, position_id, source, notes, rating, resume_url, portfolio_url } = req.body;
+    const {
+      full_name,
+      email,
+      phone,
+      position_id,
+      source,
+      notes,
+      rating,
+      resume_url,
+      portfolio_url,
+      domicile,
+      education,
+      work_experience,
+      skills,
+      selection_result,
+      compensation_info
+    } = req.body;
     const candId = req.params.id;
 
     if (!full_name || !email) {
@@ -943,7 +1035,14 @@ router.put('/candidates/:id', async (req, res) => {
     await query(
       `UPDATE hr_candidates 
        SET full_name = ?, email = ?, phone = ?, position_id = ?, source = ?,
-           notes = ?, rating = ?, resume_url = ?, portfolio_url = ?, last_activity_at = NOW(), updated_at = NOW()
+           notes = ?, rating = ?, resume_url = ?, portfolio_url = ?,
+           domicile = COALESCE(?, domicile),
+           education = COALESCE(?, education),
+           work_experience = COALESCE(?, work_experience),
+           skills = COALESCE(?, skills),
+           selection_result = COALESCE(?, selection_result),
+           compensation_info = COALESCE(?, compensation_info),
+           last_activity_at = NOW(), updated_at = NOW()
        WHERE id = ?`,
       [
         sanitize(full_name).slice(0, 190),
@@ -955,6 +1054,12 @@ router.put('/candidates/:id', async (req, res) => {
         rating || null,
         resume_url || null,
         portfolio_url || null,
+        domicile !== undefined ? sanitize(domicile) : null,
+        education !== undefined ? sanitize(education) : null,
+        work_experience !== undefined ? sanitize(work_experience) : null,
+        skills !== undefined ? sanitize(skills) : null,
+        selection_result !== undefined ? sanitize(selection_result) : null,
+        compensation_info !== undefined ? sanitize(compensation_info) : null,
         candId
       ]
     );
@@ -967,7 +1072,7 @@ router.put('/candidates/:id', async (req, res) => {
 
 router.patch('/candidates/:id/status', async (req, res) => {
   try {
-    const { recruitment_status, reason } = req.body;
+    const { recruitment_status, reason, selection_result } = req.body;
     const candId = req.params.id;
 
     const validStatuses = [
@@ -977,8 +1082,15 @@ router.patch('/candidates/:id/status', async (req, res) => {
       'screening',
       'interview_scheduled',
       'interview_completed',
+      'passed_interview',
       'offered',
+      'accepted',
+      'onboarding_pending',
+      'documents_pending',
+      'hr_verification',
+      'active_employee',
       'rejected',
+      'withdrawn',
       'on_hold'
     ];
 
@@ -995,9 +1107,11 @@ router.patch('/candidates/:id/status', async (req, res) => {
 
     await query(
       `UPDATE hr_candidates 
-       SET recruitment_status = ?, last_activity_at = NOW(), updated_at = NOW() 
+       SET recruitment_status = ?,
+           selection_result = COALESCE(?, selection_result),
+           last_activity_at = NOW(), updated_at = NOW() 
        WHERE id = ?`,
-      [recruitment_status, candId]
+      [recruitment_status, selection_result || null, candId]
     );
 
     // Log Activity

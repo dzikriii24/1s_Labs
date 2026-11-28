@@ -512,17 +512,88 @@ export interface ServerProcessItem {
 }
 
 export interface DomainItem {
-  service_id: number;
-  service_code: string;
+  id?: number | null;
+  domain_id?: number | null;
+  service_id: number | null;
+  service_code: string | null;
+  user_id?: number;
   domain: string;
+  domain_type?: 'free_subdomain' | 'custom_domain' | 'addon_domain' | string;
+  domain_status?: string;
+  plan_id?: number | null;
+  plan_name?: string | null;
+  plan_slug?: string | null;
+  cpanel_username?: string | null;
+  document_root?: string | null;
   customer_name: string;
   customer_email: string;
   service_status: string;
   server_ip: string;
   ssl_status: 'active' | 'self_signed' | 'expired' | 'not_installed' | 'failed';
+  ssl_issuer?: string | null;
+  ssl_expiration?: string | null;
   ssl_details?: any;
   autossl_problem?: string | null;
+  expires_at?: string | null;
+  created_at?: string;
+}
+
+export interface DomainProvisionUserOption {
+  id: number;
+  name: string;
+  email: string;
+  phone?: string | null;
+  role: string;
+  status: string;
+  email_verified: number | boolean;
+  services_count: number;
+  domains_count: number;
+}
+
+export interface DomainProvisionPlanOption {
+  id: number;
+  slug: string;
+  name: string;
+  target?: string;
+  price: string | number;
+  period: string;
+  billing_cycle_months?: number;
+  plan_type?: 'hosting' | 'domain' | string;
+  storage_gb: number;
+  databases_count: number;
+  bandwidth?: string;
+  is_active: number | boolean;
+}
+
+export interface DomainProvisionServiceOption {
+  id: number;
+  service_code: string;
+  user_id: number;
+  plan_id: number;
+  domain: string | null;
+  status: string;
+  expires_at?: string | null;
+  plan_name?: string | null;
+  plan_slug?: string | null;
+}
+
+export interface AdminProvisionDomainPayload {
+  user_id: number;
+  domain: string;
+  setup_mode: 'hosting_and_domain' | 'attach_existing_service' | 'domain_only';
+  plan_id?: number;
+  existing_service_id?: number;
+  duration_value?: number;
+  duration_unit?: 'days' | 'months';
   expires_at?: string;
+  status?: 'active' | 'pending_provisioning';
+  price_override?: number;
+  cpanel_username?: string;
+  document_root?: string;
+  admin_notes?: string;
+  provision_cpanel?: boolean;
+  scaffold_files?: boolean;
+  send_email?: boolean;
 }
 
 export interface InquiryItem {
@@ -1225,8 +1296,15 @@ export type HRPromotedStatus =
   | 'screening'
   | 'interview_scheduled'
   | 'interview_completed'
+  | 'passed_interview'
   | 'offered'
+  | 'accepted'
+  | 'onboarding_pending'
+  | 'documents_pending'
+  | 'hr_verification'
+  | 'active_employee'
   | 'rejected'
+  | 'withdrawn'
   | 'on_hold';
 
 export type HREmailStatus =
@@ -1241,12 +1319,21 @@ export interface HRPosition {
   id: number;
   name: string;
   department: string;
-  employment_type: 'full_time' | 'part_time' | 'contract' | 'freelance' | 'internship';
+  employment_type: 'full_time' | 'part_time' | 'contract' | 'freelance' | 'internship' | string;
+  work_arrangement?: 'remote' | 'hybrid' | 'onsite' | string;
   location?: string;
   description?: string;
+  responsibilities?: string;
   requirements?: string;
-  status: 'active' | 'inactive' | 'closed';
+  benefits?: string;
+  compensation_info?: string;
+  application_deadline?: string;
+  quota?: number;
+  category?: string;
+  is_public?: number | boolean;
+  status: 'active' | 'inactive' | 'closed' | string;
   candidates_count?: number;
+  applicants_count?: number;
   new_candidates_count?: number;
   created_at: string;
   updated_at?: string;
@@ -1256,6 +1343,7 @@ export interface HRCandidate {
   id: number;
   position_id: number;
   position_name?: string;
+  position_title?: string;
   department?: string;
   position_employment_type?: string;
   full_name: string;
@@ -1268,7 +1356,116 @@ export interface HRCandidate {
   rating?: number;
   resume_url?: string;
   portfolio_url?: string;
+  domicile?: string;
+  education?: string;
+  work_experience?: string;
+  skills?: string;
+  cover_letter?: string;
+  selection_result?: string;
+  compensation_info?: string;
+  employment_type_assigned?: string;
+  work_arrangement_assigned?: string;
+  start_date_assigned?: string;
+  contract_duration_assigned?: string;
+  payment_schedule_assigned?: string;
+  supervisor_assigned?: string;
+  job_description_assigned?: string;
+  onboarding_status?: string;
+  nda_status?: string;
+  spk_status?: string;
+  employee_status?: string;
+  onboarding_completion?: number;
+  onboarding_admin_status?: string;
+  onb_nda_status?: string;
+  onb_spk_status?: string;
+  candidate_signature_status?: string;
+  pm_signature_status?: string;
+  hr_verification_status?: string;
+  employee_activation_status?: string;
+  active_employee_code?: string;
+  active_employment_status?: string;
+  latest_interview_status?: string;
   last_activity_at: string;
+  created_at: string;
+  updated_at?: string;
+}
+
+export interface HRDepartment {
+  id: number;
+  name: string;
+  code: string;
+  description?: string;
+  head_name?: string;
+  is_active: number | boolean;
+  employee_count?: number;
+  total_count?: number;
+  active_count?: number;
+  created_at?: string;
+}
+
+export interface HREmployee {
+  id: number;
+  employee_id: string;
+  candidate_id: number;
+  department_id?: number;
+  department_name: string;
+  full_name: string;
+  email: string;
+  phone?: string;
+  avatar_url?: string;
+  position_title: string;
+  employment_type: string;
+  work_arrangement: string;
+  work_location?: string;
+  start_date: string;
+  contract_end_date?: string;
+  contract_duration?: string;
+  supervisor_name: string;
+  compensation_amount?: string;
+  payment_schedule?: string;
+  employment_status: 'active' | 'probation' | 'on_leave' | 'contract_ending' | 'inactive' | 'terminated' | string;
+  contract_status: string;
+  document_status: string;
+  nda_contract_id?: number;
+  spk_contract_id?: number;
+  nda_number?: string;
+  nda_status?: string;
+  spk_number?: string;
+  spk_status?: string;
+  kpi_notes?: string;
+  activated_by?: string;
+  activated_at: string;
+  created_at?: string;
+}
+
+export interface HRContractSignature {
+  id: number;
+  signer_role: 'candidate' | 'project_manager';
+  signer_name: string;
+  signer_title?: string;
+  auth_method: string;
+  signature_hash: string;
+  signed_at: string;
+  signature_image_data?: string;
+}
+
+export interface HRContract {
+  id: number;
+  candidate_id: number;
+  candidate_name?: string;
+  candidate_email?: string;
+  position_name?: string;
+  department?: string;
+  doc_type: 'NDA' | 'SPK';
+  document_number: string;
+  version: number;
+  status: 'draft' | 'pending_candidate_signature' | 'candidate_signed' | 'pending_pm_signature' | 'fully_signed' | 'rejected' | 'superseded' | string;
+  rendered_html: string;
+  content_hash?: string;
+  candidate_signed_at?: string;
+  pm_signed_at?: string;
+  is_current: number | boolean;
+  signatures?: HRContractSignature[];
   created_at: string;
   updated_at?: string;
 }
@@ -2011,6 +2208,52 @@ export const api = {
     // Domains & SSL
     getDomains: () =>
       request<{ success: boolean; domains: DomainItem[] }>('/admin/domains'),
+
+    getDomainProvisionOptions: () =>
+      request<{
+        success: boolean;
+        users: DomainProvisionUserOption[];
+        plans: DomainProvisionPlanOption[];
+        services: DomainProvisionServiceOption[];
+      }>('/admin/domains/provision-options'),
+
+    checkAdminDomain: (domain: string) =>
+      request<{
+        success: boolean;
+        available: boolean;
+        domain?: string;
+        domain_type?: string;
+        conflict?: any;
+        message: string;
+      }>('/admin/domains/check', {
+        method: 'POST',
+        body: JSON.stringify({ domain })
+      }),
+
+    provisionDomain: (payload: AdminProvisionDomainPayload) =>
+      request<{
+        success: boolean;
+        message: string;
+        data: {
+          domainId: number;
+          domain: string;
+          domainType: string;
+          documentRoot: string;
+          serviceId: number | null;
+          serviceCode: string | null;
+          orderNumber: string | null;
+          invoiceNumber: string | null;
+          planName: string | null;
+          expiresAt: string;
+          customerName: string;
+          customerEmail: string;
+          cpanel: any;
+          warnings: string[];
+        };
+      }>('/admin/domains/provision', {
+        method: 'POST',
+        body: JSON.stringify(payload)
+      }),
 
     getSslCertificates: () =>
       request<{ success: boolean; isInProgress: boolean; certificates: any[]; problems: any[] }>('/admin/ssl/certificates'),
@@ -3852,6 +4095,332 @@ export const api = {
       }>(`/hr/public/interview/${encodeURIComponent(token)}/book`, {
         method: 'POST',
         body: JSON.stringify(payload)
+      }),
+
+    // Public Careers & Job Application Endpoints
+    getPublicCareers: (params?: {
+      department?: string;
+      employment_type?: string;
+      work_arrangement?: string;
+      search?: string;
+    }) =>
+      request<{
+        success: boolean;
+        positions: HRPosition[];
+        departments: HRDepartment[];
+      }>(`/hr/public/careers${buildQueryString(params)}`),
+
+    getPublicCareerDetail: (id: number | string) =>
+      request<{ success: boolean; position: HRPosition }>(`/hr/public/careers/${id}`),
+
+    uploadPublicCV: (file: File) => {
+      const formData = new FormData();
+      formData.append('file', file);
+      return request<{
+        success: boolean;
+        message: string;
+        file_url: string;
+        original_name: string;
+        size: number;
+      }>('/hr/public/upload-cv', {
+        method: 'POST',
+        body: formData
+      });
+    },
+
+    submitPublicApplication: (payload: {
+      full_name: string;
+      email: string;
+      phone: string;
+      position_id: number;
+      domicile?: string;
+      education?: string;
+      work_experience?: string;
+      skills?: string;
+      portfolio_url?: string;
+      resume_url?: string;
+      cover_letter?: string;
+      data_consent: boolean;
+    }) =>
+      request<{
+        success: boolean;
+        message: string;
+        application: any;
+      }>('/hr/public/apply', {
+        method: 'POST',
+        body: JSON.stringify(payload)
+      }),
+
+    // Public Candidate Personalized Onboarding Endpoints
+    getPublicOnboarding: (token: string) =>
+      request<{
+        success: boolean;
+        candidate: any;
+        token_info: any;
+        onboarding: any;
+        personal_info: any;
+        employment_info: any;
+        bank_info: any;
+        documents: any[];
+        contracts: { NDA?: HRContract; SPK?: HRContract };
+        employee_record: any;
+      }>(`/hr/public/onboarding/${encodeURIComponent(token)}`),
+
+    savePublicOnboardingStep: (token: string, payload: { step: number; data: any }) =>
+      request<{
+        success: boolean;
+        message: string;
+        current_step: number;
+        completion_percentage: number;
+        contracts: { NDA?: HRContract; SPK?: HRContract };
+      }>(`/hr/public/onboarding/${encodeURIComponent(token)}/save-step`, {
+        method: 'POST',
+        body: JSON.stringify(payload)
+      }),
+
+    uploadPublicOnboardingDoc: (token: string, file: File, doc_category: string, doc_title: string) => {
+      const formData = new FormData();
+      formData.append('file', file);
+      formData.append('doc_category', doc_category);
+      formData.append('doc_title', doc_title);
+      return request<{
+        success: boolean;
+        message: string;
+        document: any;
+      }>(`/hr/public/onboarding/${encodeURIComponent(token)}/upload-doc`, {
+        method: 'POST',
+        body: formData
+      });
+    },
+
+    signPublicOnboardingDocument: (
+      token: string,
+      payload: {
+        doc_type: 'NDA' | 'SPK';
+        signer_name: string;
+        signature_image_data: string;
+        consent_accepted: boolean;
+      }
+    ) =>
+      request<{
+        success: boolean;
+        message: string;
+        contracts: { NDA?: HRContract; SPK?: HRContract };
+        both_signed: boolean;
+      }>(`/hr/public/onboarding/${encodeURIComponent(token)}/sign-document`, {
+        method: 'POST',
+        body: JSON.stringify(payload)
+      }),
+
+    submitPublicOnboardingFinal: (token: string) =>
+      request<{ success: boolean; message: string }>(
+        `/hr/public/onboarding/${encodeURIComponent(token)}/submit-final`,
+        { method: 'POST' }
+      ),
+
+    // Admin Candidate Onboarding & Contract Configuration Endpoints
+    configureCandidateEmployment: (candidateId: number, payload: any) =>
+      request<{
+        success: boolean;
+        message: string;
+        contracts: { NDA?: HRContract; SPK?: HRContract };
+      }>(`/admin/hr/candidates/${candidateId}/employment-config`, {
+        method: 'PUT',
+        body: JSON.stringify(payload)
+      }),
+
+    generateOnboardingLink: (
+      candidateId: number,
+      payload?: {
+        expires_in_days?: number;
+        send_email?: boolean;
+        regenerate?: boolean;
+        auto_accept?: boolean;
+      }
+    ) =>
+      request<{
+        success: boolean;
+        message: string;
+        onboarding_url: string;
+        token_record: any;
+      }>(`/admin/hr/candidates/${candidateId}/onboarding-link`, {
+        method: 'POST',
+        body: JSON.stringify(payload || {})
+      }),
+
+    revokeOnboardingLink: (candidateId: number) =>
+      request<{ success: boolean; message: string }>(
+        `/admin/hr/candidates/${candidateId}/onboarding-link/revoke`,
+        { method: 'PATCH' }
+      ),
+
+    sendOnboardingLink: (candidateId: number, channel: 'email' | 'whatsapp') =>
+      request<{ success: boolean; message: string; onboarding_url: string }>(
+        `/admin/hr/candidates/${candidateId}/onboarding-link/send`,
+        {
+          method: 'POST',
+          body: JSON.stringify({ channel })
+        }
+      ),
+
+    getCandidateOnboardingDetail: (candidateId: number) =>
+      request<{
+        success: boolean;
+        onboarding_url: string | null;
+        token_record: any;
+        onboarding: any;
+        personal_info: any;
+        employment_info: any;
+        bank_info: any;
+        documents: any[];
+        contracts: HRContract[];
+        employee_record: HREmployee | null;
+        verification_logs: any[];
+        audit_logs: any[];
+      }>(`/admin/hr/candidates/${candidateId}/onboarding-detail`),
+
+    revealCandidateSensitiveData: (candidateId: number) =>
+      request<{
+        success: boolean;
+        nik_unmasked: string;
+        account_number_unmasked: string;
+      }>(`/admin/hr/candidates/${candidateId}/reveal-sensitive`, {
+        method: 'POST'
+      }),
+
+    // Document Templates, Contracts & PM Signatures
+    getDocumentTemplates: () =>
+      request<{ success: boolean; templates: any[] }>('/admin/hr/documents/templates'),
+
+    updateDocumentTemplate: (code: string, payload: any) =>
+      request<{ success: boolean; message: string }>(`/admin/hr/documents/templates/${code}`, {
+        method: 'PUT',
+        body: JSON.stringify(payload)
+      }),
+
+    getContracts: (params?: { status?: string; doc_type?: string; candidate_id?: number }) =>
+      request<{ success: boolean; contracts: HRContract[] }>(
+        `/admin/hr/contracts${buildQueryString(params)}`
+      ),
+
+    regenerateCandidateContracts: (candidateId: number) =>
+      request<{
+        success: boolean;
+        message: string;
+        contracts: { NDA?: HRContract; SPK?: HRContract };
+      }>(`/admin/hr/candidates/${candidateId}/contracts/regenerate`, {
+        method: 'POST'
+      }),
+
+    pmSignContract: (
+      contractId: number,
+      payload: {
+        signature_image_data: string;
+        signer_name?: string;
+        signer_title?: string;
+      }
+    ) =>
+      request<{
+        success: boolean;
+        message: string;
+        contracts: { NDA?: HRContract; SPK?: HRContract };
+      }>(`/admin/hr/contracts/${contractId}/pm-sign`, {
+        method: 'POST',
+        body: JSON.stringify(payload)
+      }),
+
+    // HR Verifications & Employee Activation
+    getVerifications: (params?: { status?: string }) =>
+      request<{ success: boolean; verifications: any[] }>(
+        `/admin/hr/verifications${buildQueryString(params)}`
+      ),
+
+    reviewVerification: (
+      candidateId: number,
+      payload: {
+        action: 'approve' | 'request_revision' | 'reject' | 'mark_completed';
+        notes?: string;
+      }
+    ) =>
+      request<{
+        success: boolean;
+        message: string;
+        employee?: any;
+      }>(`/admin/hr/verifications/${candidateId}/review`, {
+        method: 'POST',
+        body: JSON.stringify(payload)
+      }),
+
+    // Employees & Departments Dashboards
+    getEmployeesOverview: () =>
+      request<{
+        success: boolean;
+        stats: {
+          total_employees: number;
+          active_employees: number;
+          pending_onboarding: number;
+          pending_documents: number;
+          upcoming_contract_expiration: number;
+        };
+        by_department: HRDepartment[];
+        by_employment_type: Array<{ employment_type: string; count: number }>;
+        recently_joined: HREmployee[];
+        upcoming_expirations: HREmployee[];
+        digital_marketing: {
+          total_members: number;
+          active_members: number;
+          pending_onboarding: number;
+          recently_joined: number;
+          members: HREmployee[];
+          pending_candidates: any[];
+        };
+      }>('/admin/hr/employees/overview'),
+
+    getEmployees: (params?: {
+      department?: string;
+      employment_type?: string;
+      status?: string;
+      search?: string;
+    }) =>
+      request<{ success: boolean; employees: HREmployee[] }>(
+        `/admin/hr/employees${buildQueryString(params)}`
+      ),
+
+    getEmployeeDetail: (id: number) =>
+      request<{
+        success: boolean;
+        employee: HREmployee;
+        personal_info: any;
+        bank_info: any;
+        contracts: HRContract[];
+        documents: any[];
+        activity_logs: any[];
+      }>(`/admin/hr/employees/${id}`),
+
+    updateEmployee: (id: number, payload: Partial<HREmployee>) =>
+      request<{ success: boolean; message: string }>(`/admin/hr/employees/${id}`, {
+        method: 'PUT',
+        body: JSON.stringify(payload)
+      }),
+
+    getDepartments: () =>
+      request<{ success: boolean; departments: HRDepartment[] }>('/admin/hr/departments'),
+
+    createDepartment: (payload: { name: string; code: string; description?: string; head_name?: string }) =>
+      request<{ success: boolean; message: string; id: number }>('/admin/hr/departments', {
+        method: 'POST',
+        body: JSON.stringify(payload)
+      }),
+
+    updateDepartment: (id: number, payload: Partial<HRDepartment>) =>
+      request<{ success: boolean; message: string }>(`/admin/hr/departments/${id}`, {
+        method: 'PUT',
+        body: JSON.stringify(payload)
+      }),
+
+    deleteDepartment: (id: number) =>
+      request<{ success: boolean; message: string }>(`/admin/hr/departments/${id}`, {
+        method: 'DELETE'
       })
   }
 };

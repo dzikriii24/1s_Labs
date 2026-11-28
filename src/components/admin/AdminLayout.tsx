@@ -168,6 +168,11 @@ export const AdminLayout: React.FC = () => {
       case 'hr':
       case 'hr-dashboard':
       case 'hr-candidates':
+      case 'hr-careers':
+      case 'hr-verification':
+      case 'hr-employees':
+      case 'hr-departments':
+      case 'hr-documents':
       case 'hr-pipeline':
       case 'hr-campaigns':
       case 'hr-inbox':

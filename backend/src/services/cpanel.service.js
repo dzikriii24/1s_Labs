@@ -9,33 +9,259 @@ const CLOUDLINUX_SELECTOR_PATH = fs.existsSync('/usr/sbin/cloudlinux-selector')
   ? '/usr/sbin/cloudlinux-selector'
   : 'cloudlinux-selector';
 
+const RLIMIT_NPROC_MAX = 100;
+
 /**
- * Execute a cPanel UAPI command securely via execFile (no shell interpolation).
+ * Scan /proc directly using pure Node.js fs calls (ZERO fork / child_process).
+ * Counts all processes and threads (NLWP) owned by the current UID so we can
+ * detect and mitigate RLIMIT_NPROC thread exhaustion even when fork() would fail with EAGAIN.
+ */
+function scanProcZeroFork() {
+  if (!fs.existsSync('/proc') || typeof process.getuid !== 'function') {
+    return { totalProcs: 0, totalThreads: 0, processes: [] };
+  }
+
+  const targetUid = process.getuid();
+  const myPid = process.pid;
+  const myPpid = process.ppid;
+  const processes = [];
+  let totalProcs = 0;
+  let totalThreads = 0;
+
+  let entries = [];
+  try {
+    entries = fs.readdirSync('/proc');
+  } catch (_) {
+    return { totalProcs: 0, totalThreads: 0, processes: [] };
+  }
+
+  for (let i = 0; i < entries.length; i++) {
+    const entry = entries[i];
+    if (!/^\d+$/.test(entry)) continue;
+    const pid = parseInt(entry, 10);
+    if (!pid) continue;
+
+    try {
+      const statusText = fs.readFileSync(`/proc/${pid}/status`, 'utf8');
+      const uidMatch = statusText.match(/^Uid:\s+(\d+)/m);
+      if (!uidMatch || parseInt(uidMatch[1], 10) !== targetUid) continue;
+
+      const ppidMatch = statusText.match(/^PPid:\s+(\d+)/m);
+      const threadsMatch = statusText.match(/^Threads:\s+(\d+)/m);
+      const stateMatch = statusText.match(/^State:\s+([A-Z])/m);
+      const rssMatch = statusText.match(/^VmRSS:\s+(\d+)/m);
+      const vszMatch = statusText.match(/^VmSize:\s+(\d+)/m);
+
+      const ppid = ppidMatch ? parseInt(ppidMatch[1], 10) : 0;
+      const threads = threadsMatch ? parseInt(threadsMatch[1], 10) : 1;
+      const state = stateMatch ? stateMatch[1] : 'S';
+      const rssKb = rssMatch ? parseInt(rssMatch[1], 10) : 0;
+      const vszKb = vszMatch ? parseInt(vszMatch[1], 10) : 0;
+
+      let cmdline = '';
+      try {
+        cmdline = fs.readFileSync(`/proc/${pid}/cmdline`, 'utf8').split('\x00').join(' ').trim();
+      } catch (_) {}
+
+      if (!cmdline) {
+        const nameMatch = statusText.match(/^Name:\s+(.+)$/m);
+        cmdline = nameMatch ? nameMatch[1].trim() : 'process';
+      }
+
+      let ctimeMs = Date.now();
+      try {
+        const st = fs.statSync(`/proc/${pid}`);
+        ctimeMs = st.ctimeMs || st.mtimeMs || Date.now();
+      } catch (_) {}
+
+      const ageSec = Math.max(0, Math.round((Date.now() - ctimeMs) / 1000));
+      const isCurrentProcess = pid === myPid || pid === myPpid || ppid === myPid;
+      const isLsnode = cmdline.includes('lsnode:');
+      let appName = null;
+      if (isLsnode) {
+        const m = cmdline.match(/lsnode:\/home\/u1zh8984\/(.+?)\/?$/);
+        if (m) appName = m[1].replace(/\/+$/, '');
+      }
+
+      totalProcs++;
+      totalThreads += threads;
+
+      processes.push({
+        pid,
+        ppid,
+        threads,
+        state,
+        rssKb,
+        vszKb,
+        ageSec,
+        cmdline,
+        isCurrentProcess,
+        isLsnode,
+        appName
+      });
+    } catch (_) {
+      // Process exited during scan
+    }
+  }
+
+  return { totalProcs, totalThreads, processes };
+}
+
+/**
+ * Ensure sufficient thread headroom under RLIMIT_NPROC (100) before spawning
+ * heavy multi-fork binaries like /usr/bin/uapi or cloudlinux-selector.
+ * Uses zero-fork /proc inspection and in-process process.kill(pid, 'SIGTERM').
+ */
+async function ensureForkHeadroomZeroFork(minFreeThreads = 18, aggressive = false) {
+  const scan = scanProcZeroFork();
+  if (scan.totalThreads === 0) return scan;
+
+  const threshold = RLIMIT_NPROC_MAX - minFreeThreads;
+  if (!aggressive && scan.totalThreads < threshold) {
+    return scan;
+  }
+
+  const killedPids = [];
+  const killSafe = (pid, label) => {
+    if (!pid || pid <= 1 || pid === process.pid || pid === process.ppid) return false;
+    try {
+      process.kill(pid, 'SIGTERM');
+      killedPids.push({ pid, label });
+      return true;
+    } catch (_) {
+      return false;
+    }
+  };
+
+  // 1. Prune zombie / dangling / hung stdin or stuck cron processes (> 90s old)
+  for (const p of scan.processes) {
+    if (p.isCurrentProcess) continue;
+    const cmd = p.cmdline;
+    const isDanglingStdin =
+      cmd.includes("tr -d '\\r'") ||
+      cmd === 'bash -s' ||
+      cmd.endsWith('/node -') ||
+      cmd === 'node -';
+    const isStuckCron =
+      (cmd.includes('run_content_automation_cron.js') || cmd.includes('run_resource_optimizer.js')) &&
+      p.ageSec > 90;
+    const isSleepOrTail = (cmd.startsWith('sleep ') || cmd.startsWith('tail ')) && p.ageSec > 60;
+
+    if (isDanglingStdin || isStuckCron || isSleepOrTail) {
+      killSafe(p.pid, `hung-bg:${cmd.slice(0, 40)}`);
+    }
+  }
+
+  // 2. Prune duplicate lsnode workers for the same app (keep current process or newest worker)
+  const appGroups = {};
+  for (const p of scan.processes) {
+    if (p.isLsnode && p.appName) {
+      if (!appGroups[p.appName]) appGroups[p.appName] = [];
+      appGroups[p.appName].push(p);
+    }
+  }
+
+  for (const [app, workers] of Object.entries(appGroups)) {
+    if (workers.length > 1) {
+      // Sort so that isCurrentProcess is kept first, otherwise newest (smallest ageSec) is kept
+      const sorted = [...workers].sort((a, b) => {
+        if (a.isCurrentProcess !== b.isCurrentProcess) return a.isCurrentProcess ? -1 : 1;
+        return a.ageSec - b.ageSec;
+      });
+      for (let i = 1; i < sorted.length; i++) {
+        if (!sorted[i].isCurrentProcess) {
+          killSafe(sorted[i].pid, `dup-lsnode:${app}`);
+        }
+      }
+    }
+  }
+
+  // 3. If aggressive recovery (e.g. after EAGAIN fork error) or threads still >= 85,
+  // recycle the oldest non-core lsnode worker (LiteSpeed respawns it automatically on next web request)
+  let currentScan = killedPids.length > 0 ? scanProcZeroFork() : scan;
+  if (aggressive || currentScan.totalThreads >= 85) {
+    const secondaryWorkers = currentScan.processes
+      .filter(
+        (p) =>
+          p.isLsnode &&
+          !p.isCurrentProcess &&
+          p.appName !== 'oneslabs-backend' &&
+          !killedPids.some((k) => k.pid === p.pid)
+      )
+      .sort((a, b) => b.ageSec - a.ageSec); // Oldest idle worker first
+
+    let projectedThreads = currentScan.totalThreads;
+    for (const sw of secondaryWorkers) {
+      if (projectedThreads < threshold) break;
+      if (killSafe(sw.pid, `recycle-idle-lsnode:${sw.appName}`)) {
+        projectedThreads -= sw.threads;
+      }
+    }
+  }
+
+  if (killedPids.length > 0) {
+    console.log(
+      `[cPanel NPROC Guard] Freed ${killedPids.length} process(es) (Threads before: ${scan.totalThreads}/${RLIMIT_NPROC_MAX}):`,
+      killedPids.map((k) => `${k.pid}(${k.label})`).join(', ')
+    );
+    await new Promise((r) => setTimeout(r, 650));
+    return scanProcZeroFork();
+  }
+
+  return scan;
+}
+
+/**
+ * Execute a cPanel UAPI command securely via execFile (no shell interpolation),
+ * with automatic zero-fork NPROC thread headroom protection and EAGAIN retry.
  * @param {string} module cPanel module name (e.g., 'Mysql', 'Ftp', 'Quota', 'SubDomain', 'AddonDomain')
  * @param {string} func cPanel function name (e.g., 'list_databases', 'add_ftp', 'addsubdomain')
  * @param {Object} args Key-value argument map
+ * @param {number} [attempt=1]
  * @returns {Promise<any>}
  */
-function execUapi(module, func, args = {}) {
+async function execUapi(module, func, args = {}, attempt = 1) {
+  if (!HAS_UAPI) {
+    console.warn(`[cPanel Service] UAPI not found at ${UAPI_PATH} (running in simulated/dev mode)`);
+    return {
+      isSimulated: true,
+      status: 1,
+      data: null,
+      message: 'cPanel UAPI is running in simulated environment (local dev)'
+    };
+  }
+
+  await ensureForkHeadroomZeroFork(18, attempt > 1);
+
+  const commandArgs = ['--output=json', module, func];
+  for (const [key, value] of Object.entries(args)) {
+    if (value !== undefined && value !== null) {
+      commandArgs.push(`${key}=${value}`);
+    }
+  }
+
   return new Promise((resolve, reject) => {
-    if (!HAS_UAPI) {
-      console.warn(`[cPanel Service] UAPI not found at ${UAPI_PATH} (running in simulated/dev mode)`);
-      return resolve({
-        isSimulated: true,
-        status: 1,
-        data: null,
-        message: 'cPanel UAPI is running in simulated environment (local dev)'
-      });
-    }
+    execFile(UAPI_PATH, commandArgs, { timeout: 35000 }, async (error, stdout, stderr) => {
+      const combinedErr = `${error?.message || ''} ${stderr || ''}`;
+      const isForkExhausted =
+        combinedErr.includes('Resource temporarily unavailable') ||
+        combinedErr.includes('EAGAIN') ||
+        combinedErr.includes('fork: retry') ||
+        combinedErr.includes('Cannot allocate memory');
 
-    const commandArgs = ['--output=json', module, func];
-    for (const [key, value] of Object.entries(args)) {
-      if (value !== undefined && value !== null) {
-        commandArgs.push(`${key}=${value}`);
+      if (isForkExhausted && !stdout && attempt < 3) {
+        console.warn(
+          `[cPanel UAPI Retry] ${module}::${func} hit fork/NPROC limit on attempt ${attempt}, freeing threads and retrying...`
+        );
+        try {
+          await ensureForkHeadroomZeroFork(25, true);
+          const retryRes = await execUapi(module, func, args, attempt + 1);
+          return resolve(retryRes);
+        } catch (retryErr) {
+          return reject(retryErr);
+        }
       }
-    }
 
-    execFile(UAPI_PATH, commandArgs, { timeout: 35000 }, (error, stdout, stderr) => {
       // Note: cPanel often prints warning about adminbin on stderr even on success, so we rely on stdout JSON
       if (error && !stdout) {
         console.error(`[cPanel UAPI Error] ${module}::${func}:`, error.message);
@@ -53,6 +279,15 @@ function execUapi(module, func, args = {}) {
 
         return resolve(result.data !== undefined ? result.data : result);
       } catch (parseError) {
+        if (isForkExhausted && attempt < 3) {
+          try {
+            await ensureForkHeadroomZeroFork(25, true);
+            const retryRes = await execUapi(module, func, args, attempt + 1);
+            return resolve(retryRes);
+          } catch (retryErr) {
+            return reject(retryErr);
+          }
+        }
         console.error('[cPanel UAPI Parse Error] Raw stdout:', stdout);
         return reject(new Error('Gagal memproses respon data dari cPanel UAPI.'));
       }
@@ -61,13 +296,33 @@ function execUapi(module, func, args = {}) {
 }
 
 /**
- * Execute CloudLinux Selector CLI command securely via execFile.
+ * Execute CloudLinux Selector CLI command securely via execFile with NPROC guard.
  * @param {Array<string>} args
+ * @param {number} [attempt=1]
  * @returns {Promise<any>}
  */
-function execSelector(args = []) {
+async function execSelector(args = [], attempt = 1) {
+  await ensureForkHeadroomZeroFork(18, attempt > 1);
+
   return new Promise((resolve, reject) => {
-    execFile(CLOUDLINUX_SELECTOR_PATH, args, { timeout: 45000 }, (error, stdout, stderr) => {
+    execFile(CLOUDLINUX_SELECTOR_PATH, args, { timeout: 45000 }, async (error, stdout, stderr) => {
+      const combinedErr = `${error?.message || ''} ${stderr || ''}`;
+      const isForkExhausted =
+        combinedErr.includes('Resource temporarily unavailable') ||
+        combinedErr.includes('EAGAIN') ||
+        combinedErr.includes('fork:') ||
+        combinedErr.includes('Cannot allocate memory');
+
+      if (isForkExhausted && !stdout && attempt < 3) {
+        try {
+          await ensureForkHeadroomZeroFork(25, true);
+          const retryRes = await execSelector(args, attempt + 1);
+          return resolve(retryRes);
+        } catch (retryErr) {
+          return reject(retryErr);
+        }
+      }
+
       if (error && !stdout) {
         console.error('[CloudLinux Selector Error]:', error.message);
         return reject(new Error(error.message || 'Eksekusi CloudLinux Selector gagal.'));
@@ -841,6 +1096,8 @@ const emailAccountService = {
 module.exports = {
   execUapi,
   execSelector,
+  scanProcZeroFork,
+  ensureForkHeadroomZeroFork,
   ftpService,
   mysqlService,
   quotaService,

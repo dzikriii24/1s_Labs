@@ -206,7 +206,16 @@ export const MarketingView: React.FC<MarketingViewProps> = ({
           </p>
         </div>
 
-        <div className="flex items-center space-x-2 shrink-0">
+        <div className="flex flex-wrap items-center gap-2 shrink-0">
+          <a
+            href="/digital-marketing"
+            target="_blank"
+            rel="noopener noreferrer"
+            className="px-3.5 py-2 rounded-xl bg-blue-600 hover:bg-blue-700 text-white text-xs font-bold flex items-center space-x-1.5 shadow-2xs transition"
+          >
+            <span>Buka Digital Marketing Playbook</span>
+            <ArrowRight className="w-3.5 h-3.5" />
+          </a>
           <div className="px-3.5 py-2 rounded-xl bg-zinc-50 border border-zinc-200 text-xs flex items-center space-x-2">
             <span className="w-2 h-2 rounded-full bg-emerald-500" />
             <span className="text-zinc-600 font-medium">Safe Outreach Quota:</span>

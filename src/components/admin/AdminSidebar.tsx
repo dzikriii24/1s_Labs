@@ -55,6 +55,11 @@ export type AdminMenuKey =
   | 'hr'
   | 'hr-dashboard'
   | 'hr-candidates'
+  | 'hr-careers'
+  | 'hr-verification'
+  | 'hr-employees'
+  | 'hr-departments'
+  | 'hr-documents'
   | 'hr-pipeline'
   | 'hr-campaigns'
   | 'hr-inbox'
@@ -243,8 +248,17 @@ export const AdminSidebar: React.FC<AdminSidebarProps> = ({
               subItems: [
                 { key: 'hr-dashboard', label: 'HR Dashboard', icon: LayoutDashboard },
                 { key: 'hr-candidates', label: 'Candidates', icon: Users },
-                { key: 'hr-pipeline', label: 'Recruitment Pipeline', icon: Layers },
-                { key: 'hr-positions', label: 'Position Management', icon: Briefcase }
+                { key: 'hr-careers', label: 'Careers & Vacancies', icon: Briefcase, badge: 'Public' },
+                { key: 'hr-pipeline', label: 'Recruitment Pipeline', icon: Layers }
+              ]
+            },
+            {
+              sectionTitle: 'ONBOARDING & EMPLOYEES',
+              subItems: [
+                { key: 'hr-verification', label: 'Document Verification', icon: ShieldCheck, badge: 'Verify' },
+                { key: 'hr-employees', label: 'Employees & Marketing', icon: UserCheck },
+                { key: 'hr-departments', label: 'Departments', icon: Globe },
+                { key: 'hr-documents', label: 'HR Documents (NDA/SPK)', icon: FileText }
               ]
             },
             {
