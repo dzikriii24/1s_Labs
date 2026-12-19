@@ -436,6 +436,26 @@ export function SettingsProvider({ children }: { children: ReactNode }) {
   return <CmsContext.Provider value={state}>{children}</CmsContext.Provider>;
 }
 
+/**
+ * Allows the Admin Visual Studio Playground to override CMS configuration
+ * reactively in memory so public components render live edits instantaneously.
+ */
+export function CmsOverrideProvider({
+  override,
+  children,
+}: {
+  override: Partial<CmsContextValue>;
+  children: ReactNode;
+}) {
+  const parent = useContext(CmsContext);
+  const merged: CmsContextValue = {
+    ...parent,
+    ...override,
+    loaded: true,
+  };
+  return <CmsContext.Provider value={merged}>{children}</CmsContext.Provider>;
+}
+
 export function useCms(): CmsContextValue {
   return useContext(CmsContext);
 }

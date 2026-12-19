@@ -5,19 +5,14 @@ import {
   Award,
   ExternalLink,
   Eye,
-  FileText,
   FolderTree,
   Globe,
   History,
-  Image as ImageIcon,
-  Layers,
   LayoutDashboard,
   LayoutGrid,
-  LayoutList,
   LogOut,
   Menu,
   MessageSquare,
-  Navigation,
   Package,
   Palette,
   PanelBottom,
@@ -28,6 +23,7 @@ import {
   ToggleRight,
   User,
   Users,
+  Wand2,
   X,
 } from 'lucide-react';
 import { adminApi } from './api';
@@ -48,11 +44,7 @@ const SIDEBAR_GROUPS: NavGroup[] = [
   {
     label: 'Content Management',
     items: [
-      { to: '/admin/pages', label: 'Pages', icon: FileText, perm: 'pages' },
-      { to: '/admin/homepage', label: 'Homepage Sections', icon: LayoutList, perm: 'homepage' },
-      { to: '/admin/navigation', label: 'Navigation', icon: Navigation, perm: 'navigation' },
-      { to: '/admin/banners', label: 'Banners', icon: Layers, perm: 'banners' },
-      { to: '/admin/media', label: 'Media Library', icon: ImageIcon, perm: 'media' },
+      { to: '/admin/pages', label: 'Visual Studio', icon: Wand2, perm: 'pages' },
     ],
   },
   {

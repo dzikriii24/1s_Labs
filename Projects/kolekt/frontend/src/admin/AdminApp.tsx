@@ -11,13 +11,9 @@ import { CategoriesAdminPage } from './pages/CategoriesAdminPage';
 import { BrandsAdminPage } from './pages/BrandsAdminPage';
 import { ClubsAdminPage } from './pages/ClubsAdminPage';
 import { SizeChartsAdminPage } from './pages/SizeChartsAdminPage';
-import { MediaLibraryPage } from './pages/MediaLibraryPage';
+import { ContentStudioPage } from './pages/ContentStudioPage';
 import { ThemeAppearancePage } from './pages/ThemeAppearancePage';
 import { ProductCardSettingsPage } from './pages/ProductCardSettingsPage';
-import { HomepageSectionsPage } from './pages/HomepageSectionsPage';
-import { NavigationAdminPage } from './pages/NavigationAdminPage';
-import { BannersAdminPage } from './pages/BannersAdminPage';
-import { PagesAdminPage } from './pages/PagesAdminPage';
 import { FooterAdminPage } from './pages/FooterAdminPage';
 import { IdentitySettingsPage } from './pages/IdentitySettingsPage';
 import { ContactSettingsPage } from './pages/ContactSettingsPage';
@@ -71,13 +67,13 @@ function ProtectedAdminRoutes() {
         <Route path="brands" element={<RequirePermission perm="brands"><BrandsAdminPage /></RequirePermission>} />
         <Route path="clubs" element={<RequirePermission perm="clubs"><ClubsAdminPage /></RequirePermission>} />
         <Route path="size-charts" element={<RequirePermission perm="size_charts"><SizeChartsAdminPage /></RequirePermission>} />
-        <Route path="media" element={<RequirePermission perm="media"><MediaLibraryPage /></RequirePermission>} />
+        <Route path="media" element={<RequirePermission perm="media"><ContentStudioPage defaultTab="media" /></RequirePermission>} />
 
-        {/* Content & Website */}
-        <Route path="pages" element={<RequirePermission perm="pages"><PagesAdminPage /></RequirePermission>} />
-        <Route path="homepage" element={<RequirePermission perm="homepage"><HomepageSectionsPage /></RequirePermission>} />
-        <Route path="navigation" element={<RequirePermission perm="navigation"><NavigationAdminPage /></RequirePermission>} />
-        <Route path="banners" element={<RequirePermission perm="banners"><BannersAdminPage /></RequirePermission>} />
+        {/* Unified Visual Content & Page Studio */}
+        <Route path="pages" element={<RequirePermission perm="pages"><ContentStudioPage defaultTab="sections" /></RequirePermission>} />
+        <Route path="homepage" element={<RequirePermission perm="homepage"><ContentStudioPage defaultTab="sections" /></RequirePermission>} />
+        <Route path="navigation" element={<RequirePermission perm="navigation"><ContentStudioPage defaultTab="nav" /></RequirePermission>} />
+        <Route path="banners" element={<RequirePermission perm="banners"><ContentStudioPage defaultTab="banners" /></RequirePermission>} />
         <Route path="footer" element={<RequirePermission perm="footer"><FooterAdminPage /></RequirePermission>} />
         <Route path="appearance" element={<RequirePermission perm="theme"><ThemeAppearancePage /></RequirePermission>} />
         <Route path="appearance/product-cards" element={<RequirePermission perm="product_cards"><ProductCardSettingsPage /></RequirePermission>} />
