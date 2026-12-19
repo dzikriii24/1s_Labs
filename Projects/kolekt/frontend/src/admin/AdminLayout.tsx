@@ -16,6 +16,8 @@ import {
   Package,
   Palette,
   PanelBottom,
+  PanelLeftClose,
+  PanelLeftOpen,
   Ruler,
   Search as SearchIcon,
   ShieldCheck,
@@ -87,8 +89,27 @@ export function AdminLayout({ children }: { children: ReactNode }) {
   const location = useLocation();
   const navigate = useNavigate();
   const [sidebarOpen, setSidebarOpen] = useState(false);
+  const [sidebarCollapsed, setSidebarCollapsed] = useState<boolean>(() => {
+    try {
+      return localStorage.getItem('kolekt_admin_sidebar_collapsed') === '1';
+    } catch {
+      return false;
+    }
+  });
   const [previewOpen, setPreviewOpen] = useState(false);
   const [publishingAll, setPublishingAll] = useState(false);
+
+  const toggleDesktopSidebar = () => {
+    setSidebarCollapsed((prev) => {
+      const next = !prev;
+      try {
+        localStorage.setItem('kolekt_admin_sidebar_collapsed', next ? '1' : '0');
+      } catch {
+        // ignore
+      }
+      return next;
+    });
+  };
 
   const isStudio = ['/admin/pages', '/admin/homepage', '/admin/navigation', '/admin/banners', '/admin/media'].some(
     (p) => location.pathname === p || location.pathname.startsWith(`${p}/`)
@@ -166,15 +187,28 @@ export function AdminLayout({ children }: { children: ReactNode }) {
 
   return (
     <div className="flex min-h-screen bg-[#FAFAFA] text-[#171717]">
-      {/* Desktop Persistent Sidebar */}
-      <aside className="sticky top-0 hidden h-screen w-60 shrink-0 flex-col border-r border-[#EAEAEA] bg-white lg:flex">
-        <div className="flex h-14 shrink-0 items-center justify-between border-b border-[#EAEAEA] px-4">
+      {/* Desktop Collapsible Sidebar */}
+      <aside
+        className={`sticky top-0 hidden h-screen shrink-0 flex-col overflow-hidden bg-white transition-all duration-200 lg:flex ${
+          sidebarCollapsed ? 'w-0 border-r-0 opacity-0' : 'w-60 border-r border-[#EAEAEA] opacity-100'
+        }`}
+      >
+        <div className="flex h-14 w-60 shrink-0 items-center justify-between border-b border-[#EAEAEA] px-4">
           <Link to="/admin" className="flex items-center gap-2">
             <img src="/images/logo-kolekt.png" alt="KOLEKT" className="h-[18px] w-auto object-contain" />
             <span className="rounded border border-[#EAEAEA] bg-[#F8F8F8] px-1.5 py-0.5 text-[9px] font-semibold uppercase tracking-wider text-[#737373]">
               CMS
             </span>
           </Link>
+          <button
+            type="button"
+            onClick={toggleDesktopSidebar}
+            title="Collapse sidebar"
+            aria-label="Collapse sidebar"
+            className="rounded-lg p-1.5 text-[#737373] transition-colors hover:bg-[#F3F3F3] hover:text-[#171717]"
+          >
+            <PanelLeftClose className="h-4 w-4" />
+          </button>
         </div>
 
         {renderNav()}
@@ -246,6 +280,22 @@ export function AdminLayout({ children }: { children: ReactNode }) {
             >
               <Menu className="h-4 w-4" />
             </button>
+
+            <button
+              type="button"
+              onClick={toggleDesktopSidebar}
+              title={sidebarCollapsed ? 'Expand sidebar' : 'Collapse sidebar'}
+              aria-label={sidebarCollapsed ? 'Expand sidebar' : 'Collapse sidebar'}
+              className="hidden h-8 w-8 items-center justify-center rounded-lg border border-[#EAEAEA] bg-white text-[#525252] transition-colors hover:border-[#171717] hover:text-[#171717] lg:flex"
+            >
+              {sidebarCollapsed ? <PanelLeftOpen className="h-4 w-4" /> : <PanelLeftClose className="h-4 w-4" />}
+            </button>
+
+            {sidebarCollapsed && (
+              <Link to="/admin" className="hidden items-center gap-1.5 pr-1 lg:flex">
+                <img src="/images/logo-kolekt.png" alt="KOLEKT" className="h-4 w-auto object-contain" />
+              </Link>
+            )}
 
             <div className="flex min-w-0 items-center gap-1.5 text-xs text-[#737373]">
               <Link to="/admin" className="hover:text-[#171717]">
