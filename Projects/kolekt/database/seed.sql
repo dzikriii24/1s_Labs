@@ -51,13 +51,14 @@ ON DUPLICATE KEY UPDATE
 -- 3. Brands / Kit Manufacturers
 -- ----------------------------------------------------------------------------
 INSERT INTO brands (name, slug, logo_url, cover_image_url, description, country, website_url, is_featured, sort_order, is_active) VALUES
-  ('Adidas', 'adidas', NULL, '/images/collection-home.jpg', 'German sportswear house behind iconic three-stripe football kits for leading European clubs and national federations.', 'Germany', 'https://www.adidas.com', 1, 1, 1),
-  ('Nike', 'nike', NULL, '/images/collection-away.jpg', 'Global athletic innovator engineering lightweight match and stadium football jerseys across top-flight leagues.', 'United States', 'https://www.nike.com', 1, 2, 1),
-  ('Puma', 'puma', NULL, '/images/collection-retro.jpg', 'Heritage sportswear label combining technical football silhouettes with contemporary streetwear direction.', 'Germany', 'https://www.puma.com', 1, 3, 1),
-  ('New Balance', 'new-balance', NULL, '/images/collection-national.jpg', 'Performance footwear and apparel brand known for refined, understated football club kits.', 'United States', 'https://www.newbalance.com', 1, 4, 1),
-  ('Erspo', 'erspo', NULL, '/images/collection-national.jpg', 'Indonesian sportswear label crafting contemporary football apparel and national team collections.', 'Indonesia', NULL, 1, 5, 1)
+  ('Adidas', 'adidas', '/images/brands/adidas.svg', '/images/collection-home.jpg', 'German sportswear house behind iconic three-stripe football kits for leading European clubs and national federations.', 'Germany', 'https://www.adidas.com', 1, 1, 1),
+  ('Nike', 'nike', '/images/brands/nike.svg', '/images/collection-away.jpg', 'Global athletic innovator engineering lightweight match and stadium football jerseys across top-flight leagues.', 'United States', 'https://www.nike.com', 1, 2, 1),
+  ('Puma', 'puma', '/images/brands/puma.svg', '/images/collection-retro.jpg', 'Heritage sportswear label combining technical football silhouettes with contemporary streetwear direction.', 'Germany', 'https://www.puma.com', 1, 3, 1),
+  ('New Balance', 'new-balance', '/images/brands/new-balance.svg', '/images/collection-national.jpg', 'Performance footwear and apparel brand known for refined, understated football club kits.', 'United States', 'https://www.newbalance.com', 1, 4, 1),
+  ('Erspo', 'erspo', '/images/brands/erspo.webp', '/images/collection-national.jpg', 'Indonesian sportswear label crafting contemporary football apparel and national team collections.', 'Indonesia', NULL, 1, 5, 1)
 ON DUPLICATE KEY UPDATE
   name = VALUES(name),
+  logo_url = VALUES(logo_url),
   description = VALUES(description),
   country = VALUES(country),
   cover_image_url = VALUES(cover_image_url),

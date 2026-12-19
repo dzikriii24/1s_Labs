@@ -503,7 +503,7 @@ try {
         }
 
         $brands = $pdo->query("
-            SELECT b.id, b.name, b.slug, b.country, COUNT(p.id) AS product_count
+            SELECT b.id, b.name, b.slug, b.country, b.logo_url, COUNT(p.id) AS product_count
             FROM brands b
             LEFT JOIN products p ON p.brand_id = b.id AND p.is_published = 1
             WHERE b.is_active = 1
@@ -541,6 +541,7 @@ try {
                 'name' => $r['name'],
                 'slug' => $r['slug'],
                 'country' => $r['country'],
+                'logo_url' => $r['logo_url'],
                 'product_count' => (int)$r['product_count'],
             ], $brands),
             'seasons' => $seasons,

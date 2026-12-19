@@ -179,7 +179,7 @@ export interface NavigationPayload {
   collections: Pick<Collection, 'id' | 'name' | 'slug' | 'subtitle' | 'product_count'>[];
   clubs: Pick<Club, 'id' | 'name' | 'short_name' | 'slug' | 'entity_type' | 'league' | 'logo_url' | 'product_count'>[];
   national_teams: Pick<Club, 'id' | 'name' | 'short_name' | 'slug' | 'entity_type' | 'league' | 'logo_url' | 'product_count'>[];
-  brands: Pick<Brand, 'id' | 'name' | 'slug' | 'country' | 'product_count'>[];
+  brands: Pick<Brand, 'id' | 'name' | 'slug' | 'country' | 'logo_url' | 'product_count'>[];
   seasons: string[];
   product_types: string[];
 }

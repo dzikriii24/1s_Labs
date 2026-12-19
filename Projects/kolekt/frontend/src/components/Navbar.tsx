@@ -441,11 +441,22 @@ export function Navbar() {
                                         onClick={closeImmediately}
                                         className="flex items-center justify-between rounded-lg px-2.5 py-2 transition-colors hover:bg-[#F8F8F8]"
                                       >
-                                        <div>
-                                          <p className="text-xs font-medium text-[#171717]">{brand.name}</p>
-                                          {brand.country && (
-                                            <p className="text-[11px] text-[#737373]">{brand.country}</p>
-                                          )}
+                                        <div className="flex items-center gap-2.5">
+                                          <div className="flex h-7 w-9 shrink-0 items-center justify-center rounded-md border border-[#EAEAEA] bg-[#F8F8F8] p-1">
+                                            <SafeImage
+                                              src={brand.logo_url ?? undefined}
+                                              alt={brand.name}
+                                              fallbackLabel={brand.name}
+                                              fallbackVariant="crest"
+                                              className="h-full w-full object-contain"
+                                            />
+                                          </div>
+                                          <div>
+                                            <p className="text-xs font-medium text-[#171717]">{brand.name}</p>
+                                            {brand.country && (
+                                              <p className="text-[11px] text-[#737373]">{brand.country}</p>
+                                            )}
+                                          </div>
                                         </div>
                                         <span className="text-[11px] text-[#A3A3A3]">
                                           {brand.product_count} {brand.product_count === 1 ? 'item' : 'items'}

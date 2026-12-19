@@ -16,13 +16,13 @@ export function BrandCard({ brand }: BrandCardProps) {
       <div>
         <div className="flex items-start justify-between gap-3">
           {brand.logo_url ? (
-            <div className="flex h-10 w-24 items-center">
+            <div className="flex h-11 w-16 items-center justify-center rounded-lg border border-[#EAEAEA] bg-[#F8F8F8] p-2 transition-colors group-hover:bg-white">
               <SafeImage
                 src={brand.logo_url}
-                alt={brand.name}
+                alt={`${brand.name} logo`}
                 fallbackVariant="crest"
                 fallbackLabel={brand.name}
-                className="max-h-8 w-auto object-contain"
+                className="h-full w-full object-contain"
               />
             </div>
           ) : (
