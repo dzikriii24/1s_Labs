@@ -28,12 +28,30 @@ CREATE TABLE IF NOT EXISTS hero_banners (
   KEY idx_hero_banners_active_sort (is_active, sort_order)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
 
+CREATE TABLE IF NOT EXISTS size_charts (
+  id INT UNSIGNED NOT NULL AUTO_INCREMENT,
+  name VARCHAR(140) NOT NULL,
+  slug VARCHAR(160) NOT NULL,
+  unit VARCHAR(16) NOT NULL DEFAULT 'cm',
+  columns_json TEXT NOT NULL,
+  rows_json TEXT NOT NULL,
+  notes TEXT NULL,
+  is_default TINYINT(1) NOT NULL DEFAULT 0,
+  is_active TINYINT(1) NOT NULL DEFAULT 1,
+  created_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
+  updated_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
+  PRIMARY KEY (id),
+  UNIQUE KEY uq_size_charts_slug (slug),
+  KEY idx_size_charts_active_default (is_active, is_default)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+
 CREATE TABLE IF NOT EXISTS categories (
   id INT UNSIGNED NOT NULL AUTO_INCREMENT,
   name VARCHAR(120) NOT NULL,
   slug VARCHAR(140) NOT NULL,
   description TEXT NULL,
   image_url VARCHAR(500) NULL,
+  size_chart_id INT UNSIGNED NULL,
   sort_order INT NOT NULL DEFAULT 0,
   is_active TINYINT(1) NOT NULL DEFAULT 1,
   created_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
@@ -52,6 +70,7 @@ CREATE TABLE IF NOT EXISTS brands (
   description TEXT NULL,
   country VARCHAR(80) NULL,
   website_url VARCHAR(500) NULL,
+  size_chart_id INT UNSIGNED NULL,
   is_featured TINYINT(1) NOT NULL DEFAULT 1,
   sort_order INT NOT NULL DEFAULT 0,
   is_active TINYINT(1) NOT NULL DEFAULT 1,
@@ -108,6 +127,7 @@ CREATE TABLE IF NOT EXISTS products (
   category_id INT UNSIGNED NOT NULL,
   brand_id INT UNSIGNED NULL,
   club_id INT UNSIGNED NULL,
+  size_chart_id INT UNSIGNED NULL,
   name VARCHAR(200) NOT NULL,
   slug VARCHAR(220) NOT NULL,
   badge VARCHAR(60) NULL,

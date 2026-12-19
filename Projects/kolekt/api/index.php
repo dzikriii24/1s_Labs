@@ -83,9 +83,11 @@ function baseProductSelect(): string
             p.*,
             c.name AS category_name,
             c.slug AS category_slug,
+            c.size_chart_id AS category_size_chart_id,
             b.name AS brand_name,
             b.slug AS brand_slug,
             b.logo_url AS brand_logo_url,
+            b.size_chart_id AS brand_size_chart_id,
             cl.name AS club_name,
             cl.short_name AS club_short_name,
             cl.slug AS club_slug,
@@ -691,9 +693,33 @@ try {
         $related = array_map('formatProductRow', $relStmt->fetchAll());
 
         $settings = getSiteSettings($pdo);
+
+        // Resolve master Size Chart (Product -> Brand -> Category -> Default)
+        $sizeChart = null;
+        $scId = $row['size_chart_id'] ?? $row['brand_size_chart_id'] ?? $row['category_size_chart_id'] ?? null;
+        if ($scId) {
+            $scStmt = $pdo->prepare("SELECT id, name, slug, unit, columns_json, rows_json, notes FROM size_charts WHERE id = ? AND is_active = 1 LIMIT 1");
+            $scStmt->execute([(int)$scId]);
+            $scRow = $scStmt->fetch();
+        } else {
+            $scRow = $pdo->query("SELECT id, name, slug, unit, columns_json, rows_json, notes FROM size_charts WHERE is_active = 1 AND is_default = 1 LIMIT 1")->fetch();
+        }
+        if ($scRow) {
+            $sizeChart = [
+                'id' => (int)$scRow['id'],
+                'name' => $scRow['name'],
+                'slug' => $scRow['slug'],
+                'unit' => $scRow['unit'] ?: 'cm',
+                'columns' => json_decode((string)$scRow['columns_json'], true) ?: [],
+                'rows' => json_decode((string)$scRow['rows_json'], true) ?: [],
+                'notes' => $scRow['notes'],
+            ];
+        }
+
         $product['images'] = $images;
         $product['attributes'] = $attributes;
         $product['variants'] = $variants;
+        $product['size_chart'] = $sizeChart;
 
         sendJson([
             'ok' => true,
@@ -701,6 +727,22 @@ try {
             'related_products' => $related,
             'default_whatsapp' => $settings['contact_whatsapp'] ?? '',
         ]);
+    }
+
+    // 5b. Master Size Charts list
+    if ($route === '/size-charts') {
+        $rows = $pdo->query("SELECT id, name, slug, unit, columns_json, rows_json, notes, is_default FROM size_charts WHERE is_active = 1 ORDER BY is_default DESC, id ASC")->fetchAll();
+        $charts = array_map(static fn(array $sc): array => [
+            'id' => (int)$sc['id'],
+            'name' => $sc['name'],
+            'slug' => $sc['slug'],
+            'unit' => $sc['unit'] ?: 'cm',
+            'columns' => json_decode((string)$sc['columns_json'], true) ?: [],
+            'rows' => json_decode((string)$sc['rows_json'], true) ?: [],
+            'notes' => $sc['notes'],
+            'is_default' => (bool)$sc['is_default'],
+        ], $rows);
+        sendJson(['ok' => true, 'size_charts' => $charts]);
     }
 
     // 6. Categories list

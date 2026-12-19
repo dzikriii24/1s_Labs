@@ -122,10 +122,21 @@ export interface ProductSummary {
   } | null;
 }
 
+export interface SizeChart {
+  id: number;
+  name: string;
+  slug: string;
+  unit: string;
+  columns: string[];
+  rows: Record<string, string>[];
+  notes: string | null;
+}
+
 export interface ProductDetail extends ProductSummary {
   images: ProductImage[];
   attributes: ProductAttribute[];
   variants: ProductVariant[];
+  size_chart?: SizeChart | null;
 }
 
 export interface PaginationMeta {

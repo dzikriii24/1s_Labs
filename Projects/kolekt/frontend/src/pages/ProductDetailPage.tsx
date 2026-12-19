@@ -1,9 +1,10 @@
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import { Link, useParams } from 'react-router-dom';
-import { Check, ChevronRight, MessageCircle, Minus, Plus, Share2, ShieldCheck } from 'lucide-react';
+import { Check, ChevronRight, Copy, MessageCircle, Minus, Plus, Share2, ShieldCheck } from 'lucide-react';
 import { catalogApi } from '../services/api';
 import { useSeo } from '../hooks/useSeo';
 import { ProductGallery } from '../components/ProductGallery';
+import { SizeChartCard } from '../components/SizeChartCard';
 import { ProductGrid } from '../components/ProductGrid';
 import { PageLoadingState } from '../components/LoadingState';
 import { EmptyState, ErrorState } from '../components/EmptyState';
@@ -11,6 +12,13 @@ import { buildWhatsAppUrl, formatPrice } from '../utils/format';
 import type { ProductDetail, ProductSummary, ProductVariant } from '../types/catalog';
 
 const COMPANY_WHATSAPP_FALLBACK = '6285156296580';
+
+interface SpecItem {
+  label: string;
+  value: string;
+  to?: string;
+  copyable?: boolean;
+}
 
 export function ProductDetailPage() {
   const { slug = '' } = useParams();
@@ -21,6 +29,7 @@ export function ProductDetailPage() {
   const [selectedVariants, setSelectedVariants] = useState<Record<string, ProductVariant>>({});
   const [quantity, setQuantity] = useState(1);
   const [copied, setCopied] = useState(false);
+  const [copiedSpec, setCopiedSpec] = useState<string | null>(null);
   const [loading, setLoading] = useState(true);
   const [notFound, setNotFound] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -114,6 +123,16 @@ export function ProductDetailPage() {
     }
   };
 
+  const copySpecValue = async (label: string, val: string) => {
+    try {
+      await navigator.clipboard.writeText(val);
+      setCopiedSpec(label);
+      setTimeout(() => setCopiedSpec(null), 1600);
+    } catch {
+      // Ignore
+    }
+  };
+
   if (loading && !product) return <PageLoadingState />;
 
   if (notFound) {
@@ -161,17 +180,54 @@ export function ProductDetailPage() {
     quantity,
   });
 
-  // Build universal structured specs (combining standard fields present + dynamic product_attributes)
-  const specRows: { label: string; value: string }[] = [];
-  if (product.club) specRows.push({ label: product.club.entity_type === 'national_team' ? 'National Team' : 'Club', value: product.club.name });
-  if (product.brand) specRows.push({ label: 'Brand / Manufacturer', value: product.brand.name });
-  if (product.season) specRows.push({ label: 'Season', value: product.season });
-  if (product.product_type) specRows.push({ label: 'Type', value: product.product_type });
-  if (product.color) specRows.push({ label: 'Color', value: product.color });
-  if (product.condition_status) specRows.push({ label: 'Condition', value: product.condition_status });
-  if (product.authenticity_status) specRows.push({ label: 'Verification / Status', value: product.authenticity_status });
+  // Build structured specification grid items cleanly
+  const specItems: SpecItem[] = [];
+  if (product.club) {
+    specItems.push({
+      label: product.club.entity_type === 'national_team' ? 'National Team' : 'Club',
+      value: product.club.name,
+      to: `/clubs/${product.club.slug}`,
+    });
+  }
+  if (product.brand) {
+    specItems.push({
+      label: 'Manufacturer',
+      value: product.brand.name,
+      to: `/brand/${product.brand.slug}`,
+    });
+  }
+  if (product.category) {
+    specItems.push({
+      label: 'Category',
+      value: product.category.name,
+      to: `/category/${product.category.slug}`,
+    });
+  }
+  if (product.season) {
+    specItems.push({
+      label: 'Season',
+      value: product.season,
+      to: `/products?season=${encodeURIComponent(product.season)}`,
+    });
+  }
+  if (product.product_type) {
+    specItems.push({
+      label: 'Kit Type',
+      value: product.product_type,
+      to: `/products?type=${encodeURIComponent(product.product_type)}`,
+    });
+  }
+  if (product.color) specItems.push({ label: 'Colorway', value: product.color });
+  if (product.condition_status) specItems.push({ label: 'Condition', value: product.condition_status });
+  if (product.authenticity_status) specItems.push({ label: 'Authenticity', value: product.authenticity_status });
+
   for (const attr of product.attributes) {
-    specRows.push({ label: attr.attribute_name, value: attr.attribute_value });
+    const isCode = attr.attribute_name.toLowerCase().includes('code') || attr.attribute_name.toLowerCase().includes('sku');
+    specItems.push({
+      label: attr.attribute_name,
+      value: attr.attribute_value,
+      copyable: isCode,
+    });
   }
 
   return (
@@ -203,12 +259,16 @@ export function ProductDetailPage() {
 
       {/* Main Split Layout */}
       <div className="grid grid-cols-1 gap-10 lg:grid-cols-12 lg:gap-12">
-        {/* Left: Gallery */}
+        {/* Left: Multi-Image Gallery with Zoom + Master Size Chart */}
         <div className="lg:col-span-6">
           <ProductGallery images={product.images} productName={product.name} />
+          <SizeChartCard
+            sizeChart={product.size_chart}
+            selectedSize={selectedVariants['Size']?.variant_label}
+          />
         </div>
 
-        {/* Right: Information */}
+        {/* Right: Information, Variants, Order CTA & Structured Specifications */}
         <div className="lg:col-span-6">
           <div className="flex flex-wrap items-center gap-2 text-xs font-medium text-[#737373]">
             {product.club && (
@@ -271,7 +331,10 @@ export function ProductDetailPage() {
                   </p>
                   {selectedVariants[groupName] && (
                     <span className="text-xs text-[#737373]">
-                      Selected: <strong className="font-medium text-[#171717]">{selectedVariants[groupName].variant_label}</strong>
+                      Selected:{' '}
+                      <strong className="font-medium text-[#171717]">
+                        {selectedVariants[groupName].variant_label}
+                      </strong>
                     </span>
                   )}
                 </div>
@@ -356,24 +419,64 @@ export function ProductDetailPage() {
             </button>
           </div>
 
-          {/* Dynamic Product Specifications / Attributes */}
-          {specRows.length > 0 && (
-            <div className="mt-10 border-t border-[#EAEAEA] pt-7">
-              <h2 className="text-xs font-semibold uppercase tracking-wider text-[#171717]">
-                Specifications &amp; Details
-              </h2>
-              <dl className="mt-4 divide-y divide-[#EAEAEA] rounded-xl border border-[#EAEAEA] bg-[#F8F8F8]">
-                {specRows.map((row, idx) => (
+          {/* Clean Structured Specifications & Details Grid */}
+          {specItems.length > 0 && (
+            <section className="mt-10 overflow-hidden rounded-2xl border border-[#EAEAEA] bg-white">
+              <div className="border-b border-[#EAEAEA] bg-[#F8F8F8] px-5 py-3.5">
+                <h2 className="text-xs font-semibold uppercase tracking-wider text-[#171717]">
+                  Specifications &amp; Details
+                </h2>
+              </div>
+
+              <dl className="grid grid-cols-1 divide-y divide-[#EAEAEA] sm:grid-cols-2 sm:divide-y-0">
+                {specItems.map((item, idx) => (
                   <div
-                    key={`${row.label}-${idx}`}
-                    className="grid grid-cols-3 gap-4 px-4 py-3 text-sm"
+                    key={`${item.label}-${idx}`}
+                    className={`flex flex-col justify-between gap-1 px-5 py-3.5 sm:border-b sm:border-[#EAEAEA] ${
+                      idx % 2 === 0 ? 'sm:border-r sm:border-[#EAEAEA]' : ''
+                    } ${
+                      idx >= specItems.length - (specItems.length % 2 === 0 ? 2 : 1)
+                        ? 'sm:border-b-0'
+                        : ''
+                    }`}
                   >
-                    <dt className="font-medium text-[#737373]">{row.label}</dt>
-                    <dd className="col-span-2 text-[#171717]">{row.value}</dd>
+                    <dt className="text-[11px] font-medium uppercase tracking-wider text-[#737373]">
+                      {item.label}
+                    </dt>
+                    <dd className="flex items-center justify-between gap-2 text-sm font-medium text-[#171717]">
+                      {item.to ? (
+                        <Link to={item.to} className="hover:underline">
+                          {item.value}
+                        </Link>
+                      ) : (
+                        <span>{item.value}</span>
+                      )}
+
+                      {item.copyable && (
+                        <button
+                          type="button"
+                          onClick={() => copySpecValue(item.label, item.value)}
+                          aria-label={`Copy ${item.label}`}
+                          className="inline-flex shrink-0 items-center gap-1 rounded-md border border-[#EAEAEA] bg-[#F8F8F8] px-2 py-0.5 text-[11px] font-medium text-[#525252] transition-colors hover:border-[#171717] hover:text-[#171717]"
+                        >
+                          {copiedSpec === item.label ? (
+                            <>
+                              <Check className="h-3 w-3" />
+                              Copied
+                            </>
+                          ) : (
+                            <>
+                              <Copy className="h-3 w-3" />
+                              Copy
+                            </>
+                          )}
+                        </button>
+                      )}
+                    </dd>
                   </div>
                 ))}
               </dl>
-            </div>
+            </section>
           )}
         </div>
       </div>
