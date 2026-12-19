@@ -5,6 +5,7 @@ import { useCms } from '../contexts/SettingsContext';
 import { useSeo } from '../hooks/useSeo';
 import { ProductGrid } from '../components/ProductGrid';
 import { ProductFilters, type ActiveFilterState } from '../components/ProductFilters';
+import { buildUpdatedSearchParams, parseFilterParams } from '../utils/filterParams';
 import { CatalogSearchInput } from '../components/CatalogSearchInput';
 import { Pagination } from '../components/Pagination';
 import { ProductGridSkeleton } from '../components/LoadingState';
@@ -19,7 +20,7 @@ export function ProductsPage() {
     title: pageMeta?.seo_title || pageMeta?.title || 'All Products',
     description:
       pageMeta?.seo_description ||
-      'Browse all published football jerseys and catalog items on KOLEKT with filtering and sorting.',
+      'Browse all published products on KOLEKT with dynamic filtering and sorting.',
   });
 
   const [searchParams, setSearchParams] = useSearchParams();
@@ -37,34 +38,12 @@ export function ProductsPage() {
   const perPage = catalogSettings.products_per_page || 12;
   const defaultSort = catalogSettings.default_sort || 'newest';
 
-  const filters: ActiveFilterState = {
-    q: searchParams.get('q') || '',
-    entity_type: searchParams.get('entity_type') || '',
-    category: searchParams.get('category') || '',
-    brand: searchParams.get('brand') || '',
-    club: searchParams.get('club') || '',
-    season: searchParams.get('season') || '',
-    type: searchParams.get('type') || '',
-    min_price: searchParams.get('min_price') || '',
-    max_price: searchParams.get('max_price') || '',
-    sort: searchParams.get('sort') || defaultSort,
-  };
+  const filters = parseFilterParams(searchParams, defaultSort);
   const page = Math.max(1, Number(searchParams.get('page') || 1));
 
   const updateParams = useCallback(
     (patch: Partial<ActiveFilterState> & { page?: number }) => {
-      const next = new URLSearchParams(searchParams);
-      Object.entries(patch).forEach(([k, v]) => {
-        if (v === undefined || v === null || String(v).trim() === '') {
-          next.delete(k);
-        } else {
-          next.set(k, String(v).trim());
-        }
-      });
-      if (!('page' in patch)) {
-        next.delete('page');
-      }
-      setSearchParams(next, { replace: true });
+      setSearchParams(buildUpdatedSearchParams(searchParams, patch), { replace: true });
     },
     [searchParams, setSearchParams]
   );
@@ -109,7 +88,7 @@ export function ProductsPage() {
           </h1>
           <p className="mt-2 max-w-2xl text-sm text-[#737373]">
             {pageMeta?.description ||
-              'Explore all published products across football clubs, national teams, categories, and sportswear manufacturers.'}
+              'Explore all published products across categories, collections, and brands.'}
           </p>
         </div>
 
@@ -117,8 +96,8 @@ export function ProductsPage() {
           <CatalogSearchInput
             value={filters.q || ''}
             onChange={(q) => updateParams({ q })}
-            placeholder={(pageMeta?.layout_settings?.search_placeholder as string) || 'Search jersey, club, or season...'}
-            ariaLabel="Search jerseys, clubs, or seasons"
+            placeholder={(pageMeta?.layout_settings?.search_placeholder as string) || 'Search products, brands, or collections...'}
+            ariaLabel="Search catalog products"
           />
         )}
       </div>

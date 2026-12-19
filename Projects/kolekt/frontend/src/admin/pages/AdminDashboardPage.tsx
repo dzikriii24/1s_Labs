@@ -29,11 +29,11 @@ export function AdminDashboardPage() {
 
   const statCards = [
     { label: 'Total Products', value: data.stats.total_products ?? 0, to: '/admin/products' },
-    { label: 'Published', value: data.stats.published_products ?? 0, to: '/admin/products?status=published' },
-    { label: 'Drafts', value: data.stats.draft_products ?? 0, to: '/admin/products?status=draft' },
+    { label: 'Published Products', value: data.stats.published_products ?? 0, to: '/admin/products?status=published' },
+    { label: 'Draft Products', value: data.stats.draft_products ?? 0, to: '/admin/products?status=draft' },
     { label: 'Categories', value: data.stats.categories ?? 0, to: '/admin/categories' },
     { label: 'Brands', value: data.stats.brands ?? 0, to: '/admin/brands' },
-    { label: 'Clubs & Teams', value: (data.stats.clubs ?? 0) + (data.stats.national_teams ?? 0), to: '/admin/clubs' },
+    { label: 'Collections', value: data.stats.collections ?? 0, to: '/admin/collections' },
     { label: 'Active Banners', value: data.stats.active_banners ?? 0, to: '/admin/banners' },
     { label: 'Media Assets', value: data.stats.media_assets ?? 0, to: '/admin/media' },
   ];
@@ -42,9 +42,9 @@ export function AdminDashboardPage() {
     { label: 'Add Product', to: '/admin/products/new', show: can('products') },
     { label: 'Manage Categories', to: '/admin/categories', show: can('categories') },
     { label: 'Manage Brands', to: '/admin/brands', show: can('brands') },
-    { label: 'Manage Clubs', to: '/admin/clubs', show: can('clubs') },
-    { label: 'Homepage Sections', to: '/admin/homepage', show: can('homepage') },
-    { label: 'Navigation Menu', to: '/admin/navigation', show: can('navigation') },
+    { label: 'Manage Collections', to: '/admin/collections', show: can('collections') },
+    { label: 'Attributes & Groups', to: '/admin/attributes', show: can('attributes') },
+    { label: 'Visual Studio', to: '/admin/pages', show: can('homepage') },
     { label: 'Theme & Appearance', to: '/admin/appearance', show: can('theme') },
   ].filter((a) => a.show);
 
@@ -169,7 +169,7 @@ export function AdminDashboardPage() {
                     <div className="min-w-0">
                       <p className="truncate text-xs font-medium text-[#171717]">{p.name}</p>
                       <p className="truncate text-[11px] text-[#737373]">
-                        {[p.club_name, p.brand_name, p.category_name].filter(Boolean).join(' · ')}
+                        {[p.brand_name, p.category_name, p.club_name].filter(Boolean).join(' · ')}
                       </p>
                     </div>
                   </div>

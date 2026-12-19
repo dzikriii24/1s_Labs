@@ -7,6 +7,7 @@ import { useSeo } from '../hooks/useSeo';
 import { SafeImage } from '../components/SafeImage';
 import { ProductGrid } from '../components/ProductGrid';
 import { ProductFilters, type ActiveFilterState } from '../components/ProductFilters';
+import { buildUpdatedSearchParams, parseFilterParams } from '../utils/filterParams';
 import { CatalogSearchInput } from '../components/CatalogSearchInput';
 import { Pagination } from '../components/Pagination';
 import { PageLoadingState, ProductGridSkeleton } from '../components/LoadingState';
@@ -36,27 +37,12 @@ export function ClubDetailPage() {
     description: club?.seo_description || club?.description || 'Explore verified football jerseys by club on KOLEKT.',
   });
 
-  const filters: ActiveFilterState = {
-    q: searchParams.get('q') || '',
-    category: searchParams.get('category') || '',
-    brand: searchParams.get('brand') || '',
-    season: searchParams.get('season') || '',
-    type: searchParams.get('type') || '',
-    min_price: searchParams.get('min_price') || '',
-    max_price: searchParams.get('max_price') || '',
-    sort: searchParams.get('sort') || 'newest',
-  };
+  const filters = parseFilterParams(searchParams, 'newest');
   const page = Math.max(1, Number(searchParams.get('page') || 1));
 
   const updateParams = useCallback(
     (patch: Partial<ActiveFilterState> & { page?: number }) => {
-      const next = new URLSearchParams(searchParams);
-      Object.entries(patch).forEach(([k, v]) => {
-        if (v === undefined || v === null || String(v).trim() === '') next.delete(k);
-        else next.set(k, String(v).trim());
-      });
-      if (!('page' in patch)) next.delete('page');
-      setSearchParams(next, { replace: true });
+      setSearchParams(buildUpdatedSearchParams(searchParams, patch), { replace: true });
     },
     [searchParams, setSearchParams]
   );

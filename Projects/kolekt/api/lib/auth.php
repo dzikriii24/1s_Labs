@@ -180,7 +180,7 @@ function rolePermissions(string $role): array
     return match ($role) {
         'super_admin' => ['*'],
         'administrator' => [
-            'dashboard', 'products', 'categories', 'brands', 'clubs', 'collections',
+            'dashboard', 'products', 'categories', 'brands', 'clubs', 'collections', 'attributes',
             'size_charts', 'media', 'pages', 'homepage', 'navigation', 'banners',
             'footer', 'identity', 'theme', 'product_cards', 'catalog_settings',
             'contact', 'seo', 'features', 'publish', 'activity',
@@ -191,7 +191,7 @@ function rolePermissions(string $role): array
         ],
         'catalog_manager' => [
             'dashboard', 'products', 'categories', 'brands', 'clubs',
-            'collections', 'size_charts', 'media',
+            'collections', 'attributes', 'size_charts', 'media',
         ],
         default => [],
     };

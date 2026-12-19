@@ -1,5 +1,7 @@
 import type {
   ActivityLogRecord,
+  AdminAttributeDefinition,
+  AdminAttributeGroup,
   AdminBannerRecord,
   AdminBrand,
   AdminCategory,
@@ -11,6 +13,7 @@ import type {
   AdminProductRow,
   AdminSizeChart,
   AdminUser,
+  AdminVariantRow,
   CmsConfigEntry,
   CmsConfigMap,
   MasterGroupKey,
@@ -287,6 +290,31 @@ export const adminApi = {
   updateMaster: (id: number, payload: { label: string; value?: string; sort_order?: number; is_active?: boolean }) =>
     req<{ ok: true }>(`/masters/${id}`, { method: 'PUT', body: JSON.stringify(payload) }),
   deleteMaster: (id: number) => req<{ ok: true }>(`/masters/${id}`, { method: 'DELETE' }),
+
+  // Dynamic Attributes & Groups
+  getAttributes: () =>
+    req<{ ok: true; attributes: AdminAttributeDefinition[]; groups: AdminAttributeGroup[] }>('/attributes'),
+  createAttribute: (payload: Partial<AdminAttributeDefinition>) =>
+    req<{ ok: true; id: number; attr_key: string }>('/attributes', { method: 'POST', body: JSON.stringify(payload) }),
+  updateAttribute: (id: number, payload: Partial<AdminAttributeDefinition>) =>
+    req<{ ok: true }>(`/attributes/${id}`, { method: 'PUT', body: JSON.stringify(payload) }),
+  deleteAttribute: (id: number) => req<{ ok: true }>(`/attributes/${id}`, { method: 'DELETE' }),
+
+  createAttributeGroup: (payload: Partial<AdminAttributeGroup>) =>
+    req<{ ok: true; id: number; slug: string }>('/attribute-groups', { method: 'POST', body: JSON.stringify(payload) }),
+  updateAttributeGroup: (id: number, payload: Partial<AdminAttributeGroup>) =>
+    req<{ ok: true; slug: string }>(`/attribute-groups/${id}`, { method: 'PUT', body: JSON.stringify(payload) }),
+  deleteAttributeGroup: (id: number) => req<{ ok: true }>(`/attribute-groups/${id}`, { method: 'DELETE' }),
+
+  getCategoryAttributes: (categoryId: number) =>
+    req<{ ok: true; attributes: AdminAttributeDefinition[] }>(`/categories/${categoryId}/attributes`),
+
+  // Product Variants Overview
+  getVariants: (q?: string) =>
+    req<{ ok: true; variants: AdminVariantRow[] }>(`/variants${qs({ q })}`),
+  updateVariant: (id: number, payload: Partial<AdminVariantRow>) =>
+    req<{ ok: true }>(`/variants/${id}`, { method: 'PUT', body: JSON.stringify(payload) }),
+  deleteVariant: (id: number) => req<{ ok: true }>(`/variants/${id}`, { method: 'DELETE' }),
 
   // Activity logs
   getActivity: (params: Record<string, string | number | undefined> = {}) =>

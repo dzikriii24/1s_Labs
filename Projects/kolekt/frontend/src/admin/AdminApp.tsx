@@ -9,7 +9,9 @@ import { ProductsAdminPage } from './pages/ProductsAdminPage';
 import { ProductEditorPage } from './pages/ProductEditorPage';
 import { CategoriesAdminPage } from './pages/CategoriesAdminPage';
 import { BrandsAdminPage } from './pages/BrandsAdminPage';
-import { ClubsAdminPage } from './pages/ClubsAdminPage';
+import { CollectionsAdminPage } from './pages/CollectionsAdminPage';
+import { AttributesAdminPage } from './pages/AttributesAdminPage';
+import { VariantsAdminPage } from './pages/VariantsAdminPage';
 import { SizeChartsAdminPage } from './pages/SizeChartsAdminPage';
 import { MasterDataPage } from './pages/MasterDataPage';
 import { ContentStudioPage } from './pages/ContentStudioPage';
@@ -66,7 +68,10 @@ function ProtectedAdminRoutes() {
         <Route path="products/:id" element={<RequirePermission perm="products"><ProductEditorPage /></RequirePermission>} />
         <Route path="categories" element={<RequirePermission perm="categories"><CategoriesAdminPage /></RequirePermission>} />
         <Route path="brands" element={<RequirePermission perm="brands"><BrandsAdminPage /></RequirePermission>} />
-        <Route path="clubs" element={<RequirePermission perm="clubs"><ClubsAdminPage /></RequirePermission>} />
+        <Route path="collections" element={<RequirePermission perm="collections"><CollectionsAdminPage /></RequirePermission>} />
+        <Route path="clubs" element={<RequirePermission perm="collections"><CollectionsAdminPage /></RequirePermission>} />
+        <Route path="attributes" element={<RequirePermission perm="attributes"><AttributesAdminPage /></RequirePermission>} />
+        <Route path="variants" element={<RequirePermission perm="products"><VariantsAdminPage /></RequirePermission>} />
         <Route path="size-charts" element={<RequirePermission perm="size_charts"><SizeChartsAdminPage /></RequirePermission>} />
         <Route path="masters" element={<RequirePermission perm="products"><MasterDataPage /></RequirePermission>} />
         <Route path="media" element={<RequirePermission perm="media"><ContentStudioPage defaultTab="media" /></RequirePermission>} />

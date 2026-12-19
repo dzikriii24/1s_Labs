@@ -12,8 +12,9 @@ export function ProductCard({ product }: ProductCardProps) {
   const { productCards, features } = useCms();
   const priceLabel = formatPrice(product.price, product.currency);
 
+  const primaryCollection = product.collections?.[0];
   const secondaryLabel =
-    (productCards.show_club ? product.club?.name : undefined) ||
+    (productCards.show_club ? (primaryCollection?.name || product.club?.name) : undefined) ||
     (productCards.show_brand ? product.brand?.name : undefined) ||
     (productCards.show_category ? product.category?.name : undefined);
 
@@ -96,17 +97,33 @@ export function ProductCard({ product }: ProductCardProps) {
               <span className="text-sm font-medium text-[#171717]">{priceLabel}</span>
             ) : (
               <span className="text-xs text-[#737373]">
-                {product.product_type || 'Catalog Showcase'}
+                {product.product_type || product.category?.name || 'Catalog Item'}
               </span>
             )
           ) : (
             <span className="text-xs text-[#737373]">{product.product_type || ''}</span>
           )}
 
-          {productCards.show_brand && product.brand && product.club && (
+          {productCards.show_brand && product.brand && (primaryCollection || product.club) && (
             <span className="text-[11px] text-[#A3A3A3]">{product.brand.name}</span>
           )}
         </div>
+
+        {productCards.show_custom_attributes !== false &&
+          product.card_attributes &&
+          product.card_attributes.length > 0 && (
+            <div className="mt-1.5 flex flex-wrap gap-1">
+              {product.card_attributes.slice(0, 3).map((ca, idx) => (
+                <span
+                  key={`${ca.attribute_name}-${idx}`}
+                  className="rounded border border-[#EAEAEA] bg-[#FAFAFA] px-1.5 py-0.5 text-[10px] text-[#525252]"
+                >
+                  {ca.attribute_value}
+                  {ca.unit ? ` ${ca.unit}` : ''}
+                </span>
+              ))}
+            </div>
+          )}
 
         {productCards.show_availability && features.availability_enabled !== false && product.stock_status && (
           <span className="mt-1.5 text-[11px] font-medium text-[#525252]">{product.stock_status}</span>

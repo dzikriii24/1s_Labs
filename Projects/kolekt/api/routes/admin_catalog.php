@@ -39,8 +39,8 @@ function handleAdminCatalogRoute(PDO $pdo, array $admin, string $route, string $
         header('Content-Type: text/csv; charset=utf-8');
         header('Content-Disposition: attachment; filename="kolekt-import-template.csv"');
         $out = fopen('php://output', 'w');
-        fputcsv($out, ['name', 'slug', 'sku', 'category_slug', 'brand_slug', 'club_slug', 'season', 'product_type', 'color', 'material', 'price', 'currency', 'stock_status', 'condition_status', 'authenticity_status', 'status', 'is_featured', 'short_description', 'description', 'image_url']);
-        fputcsv($out, ['Example Home Jersey 2025/26', 'example-home-jersey-25-26', 'SKU-001', 'football-jerseys', 'adidas', 'manchester-united', '2025/2026', 'Home Jersey', 'Red', '100% Recycled Polyester', '1299000', 'IDR', 'Available', 'Brand New', 'Official Replica', 'draft', '0', 'Short product summary.', 'Full product description here.', '']);
+        fputcsv($out, ['name', 'slug', 'sku', 'category_slug', 'brand_slug', 'collection_slugs', 'club_slug', 'season', 'product_type', 'color', 'material', 'price', 'currency', 'stock_status', 'condition_status', 'authenticity_status', 'status', 'is_featured', 'short_description', 'description', 'image_url']);
+        fputcsv($out, ['Example Product Item', 'example-product-item', 'SKU-001', 'football-jerseys', 'adidas', 'home-jerseys', '', '', '', 'Midnight Black', '', '950000', 'IDR', 'Available', 'Brand New', 'Official Retail', 'draft', '0', 'Short product summary.', 'Full product description here.', '']);
         fclose($out);
         exit;
     }
@@ -112,6 +112,18 @@ function handleAdminCatalogRoute(PDO $pdo, array $admin, string $route, string $
                 $status,
             ]);
             $pid = (int)$pdo->lastInsertId();
+            if (!empty($row['collection_slugs'])) {
+                $colSlugs = array_filter(array_map('trim', explode(',', (string)$row['collection_slugs'])));
+                if (!empty($colSlugs)) {
+                    $cStmt = $pdo->prepare('SELECT id FROM collections WHERE slug = ? LIMIT 1');
+                    $insCp = $pdo->prepare('INSERT IGNORE INTO collection_products (collection_id, product_id, sort_order) VALUES (?, ?, 0)');
+                    foreach ($colSlugs as $cSlug) {
+                        $cStmt->execute([$cSlug]);
+                        $cid = (int)$cStmt->fetchColumn();
+                        if ($cid > 0) $insCp->execute([$cid, $pid]);
+                    }
+                }
+            }
             $imgUrl = cleanUrl($row['image_url'] ?? null, true);
             if ($imgUrl) {
                 $pdo->prepare('INSERT INTO product_images (product_id, image_url, alt_text, is_primary, sort_order, permission_status) VALUES (?, ?, ?, 1, 1, "authorized")')
@@ -178,6 +190,10 @@ function handleAdminCatalogRoute(PDO $pdo, array $admin, string $route, string $
                 $where[] = 'p.club_id = ?';
                 $params[] = (int)$_GET['club_id'];
             }
+            if (!empty($_GET['collection_id'])) {
+                $where[] = 'EXISTS (SELECT 1 FROM collection_products cp WHERE cp.collection_id = ? AND cp.product_id = p.id)';
+                $params[] = (int)$_GET['collection_id'];
+            }
             if (!empty($_GET['status']) && in_array($_GET['status'], ['published', 'draft', 'archived'], true)) {
                 $where[] = 'p.status = ?';
                 $params[] = $_GET['status'];
@@ -207,6 +223,10 @@ function handleAdminCatalogRoute(PDO $pdo, array $admin, string $route, string $
 
             $stmt = $pdo->prepare("
                 SELECT p.*, c.name AS category_name, b.name AS brand_name, cl.name AS club_name,
+                       (SELECT GROUP_CONCAT(col.name ORDER BY col.sort_order ASC SEPARATOR ', ')
+                        FROM collection_products cp
+                        INNER JOIN collections col ON col.id = cp.collection_id
+                        WHERE cp.product_id = p.id) AS collection_names,
                        (SELECT image_url FROM product_images pi WHERE pi.product_id = p.id ORDER BY pi.is_primary DESC, pi.sort_order ASC LIMIT 1) AS primary_image
                 FROM products p
                 INNER JOIN categories c ON c.id = p.category_id
@@ -276,12 +296,16 @@ function handleAdminCatalogRoute(PDO $pdo, array $admin, string $route, string $
                     ->execute([$newId, $img['image_url'], $img['alt_text'], $img['source_url'], $img['source_platform'], $img['attribution'], $img['permission_status'], $img['is_primary'], $img['sort_order']]);
             }
             foreach ($pdo->query("SELECT * FROM product_attributes WHERE product_id = {$srcId} ORDER BY sort_order ASC")->fetchAll() as $attr) {
-                $pdo->prepare('INSERT INTO product_attributes (product_id, attribute_name, attribute_value, sort_order) VALUES (?, ?, ?, ?)')
-                    ->execute([$newId, $attr['attribute_name'], $attr['attribute_value'], $attr['sort_order']]);
+                $pdo->prepare('INSERT INTO product_attributes (product_id, attribute_id, attr_key, attribute_name, attribute_value, unit, show_on_detail, show_on_card, sort_order) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)')
+                    ->execute([$newId, $attr['attribute_id'], $attr['attr_key'], $attr['attribute_name'], $attr['attribute_value'], $attr['unit'], $attr['show_on_detail'], $attr['show_on_card'], $attr['sort_order']]);
             }
             foreach ($pdo->query("SELECT * FROM product_variants WHERE product_id = {$srcId} ORDER BY sort_order ASC")->fetchAll() as $var) {
-                $pdo->prepare('INSERT INTO product_variants (product_id, variant_group, variant_label, is_available, price_override, sort_order) VALUES (?, ?, ?, ?, ?, ?)')
-                    ->execute([$newId, $var['variant_group'], $var['variant_label'], $var['is_available'], $var['price_override'], $var['sort_order']]);
+                $pdo->prepare('INSERT INTO product_variants (product_id, variant_group, variant_label, sku, image_url, attribute_values_json, is_available, price_override, sort_order) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)')
+                    ->execute([$newId, $var['variant_group'], $var['variant_label'], $var['sku'] ?? null, $var['image_url'] ?? null, $var['attribute_values_json'] ?? null, $var['is_available'], $var['price_override'], $var['sort_order']]);
+            }
+            foreach ($pdo->query("SELECT collection_id, sort_order FROM collection_products WHERE product_id = {$srcId}")->fetchAll() as $cp) {
+                $pdo->prepare('INSERT IGNORE INTO collection_products (collection_id, product_id, sort_order) VALUES (?, ?, ?)')
+                    ->execute([$cp['collection_id'], $newId, $cp['sort_order']]);
             }
             $pdo->commit();
             logActivity($pdo, $admin, 'product_duplicated', 'product', (string)$newId, "Duplicated #{$srcId} -> {$newName}");
@@ -320,7 +344,13 @@ function handleAdminCatalogRoute(PDO $pdo, array $admin, string $route, string $
 
             $attrs = $pdo->prepare('SELECT * FROM product_attributes WHERE product_id = ? ORDER BY sort_order ASC, id ASC');
             $attrs->execute([$pid]);
-            $p['attributes'] = $attrs->fetchAll();
+            $p['attributes'] = array_map(static function (array $a): array {
+                $a['id'] = (int)$a['id'];
+                $a['attribute_id'] = $a['attribute_id'] !== null ? (int)$a['attribute_id'] : null;
+                $a['show_on_detail'] = isset($a['show_on_detail']) ? (bool)$a['show_on_detail'] : true;
+                $a['show_on_card'] = isset($a['show_on_card']) ? (bool)$a['show_on_card'] : false;
+                return $a;
+            }, $attrs->fetchAll());
 
             $vars = $pdo->prepare('SELECT * FROM product_variants WHERE product_id = ? ORDER BY variant_group ASC, sort_order ASC, id ASC');
             $vars->execute([$pid]);
@@ -328,6 +358,7 @@ function handleAdminCatalogRoute(PDO $pdo, array $admin, string $route, string $
                 $v['id'] = (int)$v['id'];
                 $v['is_available'] = (bool)$v['is_available'];
                 $v['price_override'] = $v['price_override'] !== null ? (float)$v['price_override'] : null;
+                $v['attribute_values'] = !empty($v['attribute_values_json']) ? (json_decode((string)$v['attribute_values_json'], true) ?: null) : null;
                 return $v;
             }, $vars->fetchAll());
 
@@ -363,14 +394,23 @@ function handleAdminCatalogRoute(PDO $pdo, array $admin, string $route, string $
         requirePermission($admin, 'categories');
         if ($method === 'GET') {
             $rows = $pdo->query('SELECT c.*, (SELECT COUNT(*) FROM products p WHERE p.category_id = c.id) AS product_count FROM categories c ORDER BY c.sort_order ASC, c.name ASC')->fetchAll();
-            $items = array_map(static function (array $r): array {
-                $r['id'] = (int)$r['id'];
+            $cagRows = $pdo->query('SELECT category_id, group_id FROM category_attribute_groups ORDER BY sort_order ASC, group_id ASC')->fetchAll();
+            $cagMap = [];
+            foreach ($cagRows as $row) {
+                $cagMap[(int)$row['category_id']][] = (int)$row['group_id'];
+            }
+            $items = array_map(static function (array $r) use ($cagMap): array {
+                $id = (int)$r['id'];
+                $r['id'] = $id;
                 $r['parent_id'] = $r['parent_id'] !== null ? (int)$r['parent_id'] : null;
                 $r['size_chart_id'] = $r['size_chart_id'] !== null ? (int)$r['size_chart_id'] : null;
                 $r['is_active'] = (bool)$r['is_active'];
                 $r['is_featured'] = (bool)($r['is_featured'] ?? true);
                 $r['sort_order'] = (int)$r['sort_order'];
                 $r['product_count'] = (int)$r['product_count'];
+                $r['layout_type'] = $r['layout_type'] ?: 'grid-4';
+                $r['filter_config'] = !empty($r['filter_config_json']) ? (json_decode((string)$r['filter_config_json'], true) ?: null) : null;
+                $r['attribute_group_ids'] = $cagMap[$id] ?? [];
                 return $r;
             }, $rows);
             sendJson(['ok' => true, 'categories' => $items]);
@@ -380,28 +420,42 @@ function handleAdminCatalogRoute(PDO $pdo, array $admin, string $route, string $
             $name = cleanString($body['name'] ?? null, 120);
             if (!$name) sendError('Category name is required.', 400);
             $slug = uniqueSlug($pdo, 'categories', (string)($body['slug'] ?? $name));
+            $layoutType = cleanString($body['layout_type'] ?? 'grid-4', 40) ?: 'grid-4';
+            $filterConfig = isset($body['filter_config']) && is_array($body['filter_config']) ? json_encode($body['filter_config'], JSON_UNESCAPED_UNICODE) : null;
             $stmt = $pdo->prepare('
-                INSERT INTO categories (parent_id, name, slug, description, image_url, size_chart_id, sort_order, is_featured, is_active, seo_title, seo_description)
-                VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+                INSERT INTO categories (parent_id, name, slug, description, image_url, icon, size_chart_id, layout_type, filter_config_json, sort_order, is_featured, is_active, seo_title, seo_description)
+                VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
             ');
             $stmt->execute([
                 !empty($body['parent_id']) ? (int)$body['parent_id'] : null,
                 $name, $slug,
                 cleanString($body['description'] ?? null, 1000),
                 cleanUrl($body['image_url'] ?? null, true),
+                cleanString($body['icon'] ?? null, 80),
                 !empty($body['size_chart_id']) ? (int)$body['size_chart_id'] : null,
+                $layoutType,
+                $filterConfig,
                 (int)($body['sort_order'] ?? 0),
                 array_key_exists('is_featured', $body) ? (!empty($body['is_featured']) ? 1 : 0) : 1,
                 array_key_exists('is_active', $body) ? (!empty($body['is_active']) ? 1 : 0) : 1,
                 cleanString($body['seo_title'] ?? null, 200),
                 cleanString($body['seo_description'] ?? null, 320),
             ]);
-            invalidateCmsCache();
             $newId = (int)$pdo->lastInsertId();
+            if (array_key_exists('attribute_group_ids', $body) && is_array($body['attribute_group_ids'])) {
+                syncCategoryAttributeGroups($pdo, $newId, $body['attribute_group_ids']);
+            }
+            invalidateCmsCache();
             logActivity($pdo, $admin, 'category_created', 'category', (string)$newId, "Created category '{$name}'");
             sendJson(['ok' => true, 'id' => $newId, 'slug' => $slug], 201);
         }
         return true;
+    }
+
+    if (preg_match('#^/admin/categories/(\d+)/attributes$#', $route, $m) && $method === 'GET') {
+        requirePermission($admin, 'products');
+        $catId = (int)$m[1];
+        sendJson(['ok' => true, 'attributes' => getCategoryResolvedAttributes($pdo, $catId)]);
     }
 
     if (preg_match('#^/admin/categories/(\d+)$#', $route, $m)) {
@@ -413,17 +467,22 @@ function handleAdminCatalogRoute(PDO $pdo, array $admin, string $route, string $
             if (!$name) sendError('Category name is required.', 400);
             $slug = uniqueSlug($pdo, 'categories', (string)($body['slug'] ?? $name), $id);
             $parentId = !empty($body['parent_id']) && (int)$body['parent_id'] !== $id ? (int)$body['parent_id'] : null;
+            $layoutType = cleanString($body['layout_type'] ?? 'grid-4', 40) ?: 'grid-4';
+            $filterConfig = isset($body['filter_config']) && is_array($body['filter_config']) ? json_encode($body['filter_config'], JSON_UNESCAPED_UNICODE) : null;
 
             $pdo->prepare('
                 UPDATE categories
-                SET parent_id = ?, name = ?, slug = ?, description = ?, image_url = ?, size_chart_id = ?,
-                    sort_order = ?, is_featured = ?, is_active = ?, seo_title = ?, seo_description = ?
+                SET parent_id = ?, name = ?, slug = ?, description = ?, image_url = ?, icon = ?, size_chart_id = ?,
+                    layout_type = ?, filter_config_json = ?, sort_order = ?, is_featured = ?, is_active = ?, seo_title = ?, seo_description = ?
                 WHERE id = ?
             ')->execute([
                 $parentId, $name, $slug,
                 cleanString($body['description'] ?? null, 1000),
                 cleanUrl($body['image_url'] ?? null, true),
+                cleanString($body['icon'] ?? null, 80),
                 !empty($body['size_chart_id']) ? (int)$body['size_chart_id'] : null,
+                $layoutType,
+                $filterConfig,
                 (int)($body['sort_order'] ?? 0),
                 !empty($body['is_featured']) ? 1 : 0,
                 !empty($body['is_active']) ? 1 : 0,
@@ -431,6 +490,9 @@ function handleAdminCatalogRoute(PDO $pdo, array $admin, string $route, string $
                 cleanString($body['seo_description'] ?? null, 320),
                 $id,
             ]);
+            if (array_key_exists('attribute_group_ids', $body) && is_array($body['attribute_group_ids'])) {
+                syncCategoryAttributeGroups($pdo, $id, $body['attribute_group_ids']);
+            }
             invalidateCmsCache();
             logActivity($pdo, $admin, 'category_updated', 'category', (string)$id, "Updated category '{$name}'");
             sendJson(['ok' => true, 'slug' => $slug]);
@@ -607,8 +669,9 @@ function handleAdminCatalogRoute(PDO $pdo, array $admin, string $route, string $
                 cleanString($body['seo_title'] ?? null, 200),
                 cleanString($body['seo_description'] ?? null, 320),
             ]);
-            invalidateCmsCache();
             $newId = (int)$pdo->lastInsertId();
+            syncCollectionFromClub($pdo, $newId);
+            invalidateCmsCache();
             logActivity($pdo, $admin, 'club_created', 'club', (string)$newId, "Created {$entityType} '{$name}'");
             sendJson(['ok' => true, 'id' => $newId, 'slug' => $slug], 201);
         }
@@ -643,11 +706,13 @@ function handleAdminCatalogRoute(PDO $pdo, array $admin, string $route, string $
                 cleanString($body['seo_description'] ?? null, 320),
                 $id,
             ]);
+            syncCollectionFromClub($pdo, $id);
             invalidateCmsCache();
             logActivity($pdo, $admin, 'club_updated', 'club', (string)$id, "Updated {$entityType} '{$name}'");
             sendJson(['ok' => true, 'slug' => $slug]);
         }
         if ($method === 'DELETE') {
+            $pdo->prepare('DELETE FROM collections WHERE legacy_club_id = ?')->execute([$id]);
             $pdo->prepare('DELETE FROM clubs WHERE id = ?')->execute([$id]);
             invalidateCmsCache();
             logActivity($pdo, $admin, 'club_deleted', 'club', (string)$id, "Deleted club #{$id}");
@@ -657,7 +722,7 @@ function handleAdminCatalogRoute(PDO $pdo, array $admin, string $route, string $
     }
 
     // ------------------------------------------------------------------
-    // F. Collections CRUD + Manual Product Assignments
+    // F. Universal Collections CRUD + Manual Product Assignments
     // ------------------------------------------------------------------
     if ($route === '/admin/collections') {
         requirePermission($admin, 'collections');
@@ -665,9 +730,12 @@ function handleAdminCatalogRoute(PDO $pdo, array $admin, string $route, string $
             $rows = $pdo->query('SELECT * FROM collections ORDER BY sort_order ASC, name ASC')->fetchAll();
             $items = array_map(static function (array $col) use ($pdo): array {
                 $col['id'] = (int)$col['id'];
+                $col['legacy_club_id'] = isset($col['legacy_club_id']) && $col['legacy_club_id'] !== null ? (int)$col['legacy_club_id'] : null;
                 $col['is_featured'] = (bool)$col['is_featured'];
                 $col['is_active'] = (bool)$col['is_active'];
                 $col['sort_order'] = (int)$col['sort_order'];
+                $col['collection_type'] = $col['collection_type'] ?? 'curated';
+                $col['display_style'] = $col['display_style'] ?? 'cards';
                 $col['product_count'] = getCollectionProductCount($pdo, $col);
                 $cp = $pdo->prepare('SELECT product_id FROM collection_products WHERE collection_id = ? ORDER BY sort_order ASC');
                 $cp->execute([$col['id']]);
@@ -681,20 +749,30 @@ function handleAdminCatalogRoute(PDO $pdo, array $admin, string $route, string $
             $name = cleanString($body['name'] ?? null, 140);
             if (!$name) sendError('Collection name is required.', 400);
             $slug = uniqueSlug($pdo, 'collections', (string)($body['slug'] ?? $name));
-            $ft = in_array($body['filter_type'] ?? 'manual', ['manual', 'product_type', 'entity_type', 'category'], true) ? $body['filter_type'] : 'manual';
+            $ft = in_array($body['filter_type'] ?? 'manual', ['manual', 'product_type', 'entity_type', 'category', 'brand', 'collection_type'], true) ? $body['filter_type'] : 'manual';
+            $colType = cleanString($body['collection_type'] ?? 'curated', 60) ?: 'curated';
+            $displayStyle = in_array($body['display_style'] ?? 'cards', ['logo_grid', 'image_grid', 'cards', 'carousel', 'list'], true) ? $body['display_style'] : 'cards';
             $stmt = $pdo->prepare('
-                INSERT INTO collections (name, slug, subtitle, description, image_url, filter_type, filter_value, is_featured, sort_order, is_active)
-                VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+                INSERT INTO collections (name, short_name, slug, collection_type, subtitle, country, logo_url, image_url, description, filter_type, filter_value, display_style, is_featured, sort_order, is_active, seo_title, seo_description)
+                VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
             ');
             $stmt->execute([
-                $name, $slug,
+                $name,
+                cleanString($body['short_name'] ?? $name, 60),
+                $slug,
+                $colType,
                 cleanString($body['subtitle'] ?? null, 200),
-                cleanString($body['description'] ?? null, 1000),
+                cleanString($body['country'] ?? null, 80),
+                cleanUrl($body['logo_url'] ?? null, true),
                 cleanUrl($body['image_url'] ?? null, true),
+                cleanString($body['description'] ?? null, 1000),
                 $ft, cleanString($body['filter_value'] ?? null, 120),
+                $displayStyle,
                 array_key_exists('is_featured', $body) ? (!empty($body['is_featured']) ? 1 : 0) : 1,
                 (int)($body['sort_order'] ?? 0),
                 array_key_exists('is_active', $body) ? (!empty($body['is_active']) ? 1 : 0) : 1,
+                cleanString($body['seo_title'] ?? null, 200),
+                cleanString($body['seo_description'] ?? null, 320),
             ]);
             $newId = (int)$pdo->lastInsertId();
             if ($ft === 'manual' && !empty($body['product_ids']) && is_array($body['product_ids'])) {
@@ -703,6 +781,7 @@ function handleAdminCatalogRoute(PDO $pdo, array $admin, string $route, string $
                     $ins->execute([$newId, (int)$pid, $idx + 1]);
                 }
             }
+            syncClubFromCollection($pdo, $newId);
             invalidateCmsCache();
             logActivity($pdo, $admin, 'collection_created', 'collection', (string)$newId, "Created collection '{$name}'");
             sendJson(['ok' => true, 'id' => $newId, 'slug' => $slug], 201);
@@ -718,18 +797,32 @@ function handleAdminCatalogRoute(PDO $pdo, array $admin, string $route, string $
             $name = cleanString($body['name'] ?? null, 140);
             if (!$name) sendError('Collection name is required.', 400);
             $slug = uniqueSlug($pdo, 'collections', (string)($body['slug'] ?? $name), $id);
-            $ft = in_array($body['filter_type'] ?? 'manual', ['manual', 'product_type', 'entity_type', 'category'], true) ? $body['filter_type'] : 'manual';
+            $ft = in_array($body['filter_type'] ?? 'manual', ['manual', 'product_type', 'entity_type', 'category', 'brand', 'collection_type'], true) ? $body['filter_type'] : 'manual';
+            $colType = cleanString($body['collection_type'] ?? 'curated', 60) ?: 'curated';
+            $displayStyle = in_array($body['display_style'] ?? 'cards', ['logo_grid', 'image_grid', 'cards', 'carousel', 'list'], true) ? $body['display_style'] : 'cards';
             $pdo->prepare('
-                UPDATE collections SET name = ?, slug = ?, subtitle = ?, description = ?, image_url = ?, filter_type = ?, filter_value = ?, is_featured = ?, sort_order = ?, is_active = ? WHERE id = ?
+                UPDATE collections
+                SET name = ?, short_name = ?, slug = ?, collection_type = ?, subtitle = ?, country = ?, logo_url = ?, image_url = ?,
+                    description = ?, filter_type = ?, filter_value = ?, display_style = ?, is_featured = ?, sort_order = ?, is_active = ?,
+                    seo_title = ?, seo_description = ?
+                WHERE id = ?
             ')->execute([
-                $name, $slug,
+                $name,
+                cleanString($body['short_name'] ?? $name, 60),
+                $slug,
+                $colType,
                 cleanString($body['subtitle'] ?? null, 200),
-                cleanString($body['description'] ?? null, 1000),
+                cleanString($body['country'] ?? null, 80),
+                cleanUrl($body['logo_url'] ?? null, true),
                 cleanUrl($body['image_url'] ?? null, true),
+                cleanString($body['description'] ?? null, 1000),
                 $ft, cleanString($body['filter_value'] ?? null, 120),
+                $displayStyle,
                 !empty($body['is_featured']) ? 1 : 0,
                 (int)($body['sort_order'] ?? 0),
                 !empty($body['is_active']) ? 1 : 0,
+                cleanString($body['seo_title'] ?? null, 200),
+                cleanString($body['seo_description'] ?? null, 320),
                 $id,
             ]);
             if (array_key_exists('product_ids', $body) && is_array($body['product_ids'])) {
@@ -739,12 +832,19 @@ function handleAdminCatalogRoute(PDO $pdo, array $admin, string $route, string $
                     $ins->execute([$id, (int)$pid, $idx + 1]);
                 }
             }
+            syncClubFromCollection($pdo, $id);
             invalidateCmsCache();
             logActivity($pdo, $admin, 'collection_updated', 'collection', (string)$id, "Updated collection '{$name}'");
             sendJson(['ok' => true, 'slug' => $slug]);
         }
         if ($method === 'DELETE') {
+            $curStmt = $pdo->prepare('SELECT legacy_club_id FROM collections WHERE id = ? LIMIT 1');
+            $curStmt->execute([$id]);
+            $legacyClubId = $curStmt->fetchColumn();
             $pdo->prepare('DELETE FROM collections WHERE id = ?')->execute([$id]);
+            if ($legacyClubId) {
+                $pdo->prepare('DELETE FROM clubs WHERE id = ?')->execute([(int)$legacyClubId]);
+            }
             invalidateCmsCache();
             logActivity($pdo, $admin, 'collection_deleted', 'collection', (string)$id, "Deleted collection #{$id}");
             sendJson(['ok' => true]);
@@ -1127,6 +1227,314 @@ function handleAdminCatalogRoute(PDO $pdo, array $admin, string $route, string $
         return true;
     }
 
+    // ------------------------------------------------------------------
+    // I. Dynamic Attribute Definitions & Attribute Groups CRUD
+    // ------------------------------------------------------------------
+    if ($route === '/admin/attributes') {
+        requirePermission($admin, 'attributes');
+        if ($method === 'GET') {
+            $defs = $pdo->query('SELECT * FROM attribute_definitions ORDER BY sort_order ASC, name ASC')->fetchAll();
+            $agi = $pdo->query('SELECT group_id, attribute_id FROM attribute_group_items ORDER BY sort_order ASC, id ASC')->fetchAll();
+            $attrToGroups = [];
+            $groupToAttrs = [];
+            foreach ($agi as $row) {
+                $gid = (int)$row['group_id'];
+                $aid = (int)$row['attribute_id'];
+                $attrToGroups[$aid][] = $gid;
+                $groupToAttrs[$gid][] = $aid;
+            }
+            $cag = $pdo->query('SELECT group_id, category_id FROM category_attribute_groups ORDER BY sort_order ASC')->fetchAll();
+            $groupToCats = [];
+            foreach ($cag as $row) {
+                $groupToCats[(int)$row['group_id']][] = (int)$row['category_id'];
+            }
+
+            $attributes = array_map(static function (array $r) use ($attrToGroups): array {
+                $id = (int)$r['id'];
+                return [
+                    'id' => $id,
+                    'name' => $r['name'],
+                    'attr_key' => $r['attr_key'],
+                    'description' => $r['description'],
+                    'data_type' => $r['data_type'],
+                    'unit' => $r['unit'],
+                    'options' => $r['options_json'] ? (json_decode((string)$r['options_json'], true) ?: []) : [],
+                    'default_value' => $r['default_value'],
+                    'is_required' => (bool)$r['is_required'],
+                    'is_filterable' => (bool)$r['is_filterable'],
+                    'is_searchable' => (bool)$r['is_searchable'],
+                    'show_on_detail' => (bool)$r['show_on_detail'],
+                    'show_on_card' => (bool)$r['show_on_card'],
+                    'sort_order' => (int)$r['sort_order'],
+                    'is_active' => (bool)$r['is_active'],
+                    'group_ids' => $attrToGroups[$id] ?? [],
+                ];
+            }, $defs);
+
+            $grpRows = $pdo->query('SELECT * FROM attribute_groups ORDER BY sort_order ASC, name ASC')->fetchAll();
+            $groups = array_map(static function (array $g) use ($groupToAttrs, $groupToCats): array {
+                $gid = (int)$g['id'];
+                return [
+                    'id' => $gid,
+                    'name' => $g['name'],
+                    'slug' => $g['slug'],
+                    'description' => $g['description'],
+                    'sort_order' => (int)$g['sort_order'],
+                    'is_active' => (bool)$g['is_active'],
+                    'attribute_ids' => $groupToAttrs[$gid] ?? [],
+                    'category_ids' => $groupToCats[$gid] ?? [],
+                ];
+            }, $grpRows);
+
+            sendJson(['ok' => true, 'attributes' => $attributes, 'groups' => $groups]);
+        }
+        if ($method === 'POST') {
+            $body = readJsonBody();
+            $name = cleanString($body['name'] ?? null, 120);
+            if (!$name) sendError('Attribute name is required.', 400);
+            $rawKey = cleanString($body['attr_key'] ?? null, 100) ?: str_replace('-', '_', slugify($name));
+            $attrKey = preg_replace('/[^a-z0-9_]/', '_', strtolower($rawKey)) ?: ('attr_' . time());
+            $dataTypes = ['text', 'number', 'decimal', 'select', 'multiselect', 'boolean', 'color', 'date', 'url', 'measurement'];
+            $dataType = in_array($body['data_type'] ?? 'text', $dataTypes, true) ? $body['data_type'] : 'text';
+
+            $chk = $pdo->prepare('SELECT id FROM attribute_definitions WHERE attr_key = ? LIMIT 1');
+            $chk->execute([$attrKey]);
+            if ($chk->fetch()) {
+                $attrKey .= '_' . substr(bin2hex(random_bytes(2)), 0, 4);
+            }
+
+            $options = is_array($body['options'] ?? null)
+                ? array_values(array_filter(array_map(static fn($o): string => trim((string)$o), $body['options'])))
+                : [];
+            $stmt = $pdo->prepare('
+                INSERT INTO attribute_definitions
+                (name, attr_key, description, data_type, unit, options_json, default_value, is_required, is_filterable, is_searchable, show_on_detail, show_on_card, sort_order, is_active)
+                VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+            ');
+            $stmt->execute([
+                $name, $attrKey,
+                cleanString($body['description'] ?? null, 255),
+                $dataType,
+                cleanString($body['unit'] ?? null, 32),
+                !empty($options) ? json_encode($options, JSON_UNESCAPED_UNICODE) : null,
+                cleanString($body['default_value'] ?? null, 255),
+                !empty($body['is_required']) ? 1 : 0,
+                !empty($body['is_filterable']) ? 1 : 0,
+                !empty($body['is_searchable']) ? 1 : 0,
+                array_key_exists('show_on_detail', $body) ? (!empty($body['show_on_detail']) ? 1 : 0) : 1,
+                !empty($body['show_on_card']) ? 1 : 0,
+                (int)($body['sort_order'] ?? 0),
+                array_key_exists('is_active', $body) ? (!empty($body['is_active']) ? 1 : 0) : 1,
+            ]);
+            $newId = (int)$pdo->lastInsertId();
+            if (!empty($body['group_ids']) && is_array($body['group_ids'])) {
+                $insG = $pdo->prepare('INSERT IGNORE INTO attribute_group_items (group_id, attribute_id, sort_order) VALUES (?, ?, 0)');
+                foreach ($body['group_ids'] as $gid) {
+                    if ((int)$gid > 0) $insG->execute([(int)$gid, $newId]);
+                }
+            }
+            invalidateCmsCache();
+            logActivity($pdo, $admin, 'attribute_created', 'attribute', (string)$newId, "Created attribute '{$name}' ({$dataType})");
+            sendJson(['ok' => true, 'id' => $newId, 'attr_key' => $attrKey], 201);
+        }
+        return true;
+    }
+
+    if (preg_match('#^/admin/attributes/(\d+)$#', $route, $m)) {
+        requirePermission($admin, 'attributes');
+        $id = (int)$m[1];
+        if ($method === 'PUT') {
+            $body = readJsonBody();
+            $name = cleanString($body['name'] ?? null, 120);
+            if (!$name) sendError('Attribute name is required.', 400);
+            $dataTypes = ['text', 'number', 'decimal', 'select', 'multiselect', 'boolean', 'color', 'date', 'url', 'measurement'];
+            $dataType = in_array($body['data_type'] ?? 'text', $dataTypes, true) ? $body['data_type'] : 'text';
+            $options = is_array($body['options'] ?? null)
+                ? array_values(array_filter(array_map(static fn($o): string => trim((string)$o), $body['options'])))
+                : [];
+            $pdo->prepare('
+                UPDATE attribute_definitions
+                SET name = ?, description = ?, data_type = ?, unit = ?, options_json = ?, default_value = ?,
+                    is_required = ?, is_filterable = ?, is_searchable = ?, show_on_detail = ?, show_on_card = ?,
+                    sort_order = ?, is_active = ?
+                WHERE id = ?
+            ')->execute([
+                $name,
+                cleanString($body['description'] ?? null, 255),
+                $dataType,
+                cleanString($body['unit'] ?? null, 32),
+                !empty($options) ? json_encode($options, JSON_UNESCAPED_UNICODE) : null,
+                cleanString($body['default_value'] ?? null, 255),
+                !empty($body['is_required']) ? 1 : 0,
+                !empty($body['is_filterable']) ? 1 : 0,
+                !empty($body['is_searchable']) ? 1 : 0,
+                !empty($body['show_on_detail']) ? 1 : 0,
+                !empty($body['show_on_card']) ? 1 : 0,
+                (int)($body['sort_order'] ?? 0),
+                !empty($body['is_active']) ? 1 : 0,
+                $id,
+            ]);
+            if (array_key_exists('group_ids', $body) && is_array($body['group_ids'])) {
+                $pdo->prepare('DELETE FROM attribute_group_items WHERE attribute_id = ?')->execute([$id]);
+                $insG = $pdo->prepare('INSERT IGNORE INTO attribute_group_items (group_id, attribute_id, sort_order) VALUES (?, ?, 0)');
+                foreach ($body['group_ids'] as $gid) {
+                    if ((int)$gid > 0) $insG->execute([(int)$gid, $id]);
+                }
+            }
+            invalidateCmsCache();
+            logActivity($pdo, $admin, 'attribute_updated', 'attribute', (string)$id, "Updated attribute '{$name}'");
+            sendJson(['ok' => true]);
+        }
+        if ($method === 'DELETE') {
+            $pdo->prepare('UPDATE product_attributes SET attribute_id = NULL WHERE attribute_id = ?')->execute([$id]);
+            $pdo->prepare('DELETE FROM attribute_definitions WHERE id = ?')->execute([$id]);
+            invalidateCmsCache();
+            logActivity($pdo, $admin, 'attribute_deleted', 'attribute', (string)$id, "Deleted attribute #{$id}");
+            sendJson(['ok' => true]);
+        }
+        return true;
+    }
+
+    if ($route === '/admin/attribute-groups') {
+        requirePermission($admin, 'attributes');
+        if ($method === 'POST') {
+            $body = readJsonBody();
+            $name = cleanString($body['name'] ?? null, 120);
+            if (!$name) sendError('Group name is required.', 400);
+            $slug = uniqueSlug($pdo, 'attribute_groups', (string)($body['slug'] ?? $name));
+            $pdo->prepare('INSERT INTO attribute_groups (name, slug, description, sort_order, is_active) VALUES (?, ?, ?, ?, ?)')
+                ->execute([
+                    $name, $slug,
+                    cleanString($body['description'] ?? null, 255),
+                    (int)($body['sort_order'] ?? 0),
+                    array_key_exists('is_active', $body) ? (!empty($body['is_active']) ? 1 : 0) : 1,
+                ]);
+            $gid = (int)$pdo->lastInsertId();
+            if (!empty($body['attribute_ids']) && is_array($body['attribute_ids'])) {
+                $ins = $pdo->prepare('INSERT IGNORE INTO attribute_group_items (group_id, attribute_id, sort_order) VALUES (?, ?, ?)');
+                foreach (array_values($body['attribute_ids']) as $idx => $aid) {
+                    if ((int)$aid > 0) $ins->execute([$gid, (int)$aid, $idx + 1]);
+                }
+            }
+            if (!empty($body['category_ids']) && is_array($body['category_ids'])) {
+                $insC = $pdo->prepare('INSERT IGNORE INTO category_attribute_groups (category_id, group_id, sort_order) VALUES (?, ?, 0)');
+                foreach ($body['category_ids'] as $cid) {
+                    if ((int)$cid > 0) $insC->execute([(int)$cid, $gid]);
+                }
+            }
+            invalidateCmsCache();
+            logActivity($pdo, $admin, 'attribute_group_created', 'attribute_group', (string)$gid, "Created attribute group '{$name}'");
+            sendJson(['ok' => true, 'id' => $gid, 'slug' => $slug], 201);
+        }
+        return true;
+    }
+
+    if (preg_match('#^/admin/attribute-groups/(\d+)$#', $route, $m)) {
+        requirePermission($admin, 'attributes');
+        $gid = (int)$m[1];
+        if ($method === 'PUT') {
+            $body = readJsonBody();
+            $name = cleanString($body['name'] ?? null, 120);
+            if (!$name) sendError('Group name is required.', 400);
+            $slug = uniqueSlug($pdo, 'attribute_groups', (string)($body['slug'] ?? $name), $gid);
+            $pdo->prepare('UPDATE attribute_groups SET name = ?, slug = ?, description = ?, sort_order = ?, is_active = ? WHERE id = ?')
+                ->execute([
+                    $name, $slug,
+                    cleanString($body['description'] ?? null, 255),
+                    (int)($body['sort_order'] ?? 0),
+                    !empty($body['is_active']) ? 1 : 0,
+                    $gid,
+                ]);
+            if (array_key_exists('attribute_ids', $body) && is_array($body['attribute_ids'])) {
+                $pdo->prepare('DELETE FROM attribute_group_items WHERE group_id = ?')->execute([$gid]);
+                $ins = $pdo->prepare('INSERT IGNORE INTO attribute_group_items (group_id, attribute_id, sort_order) VALUES (?, ?, ?)');
+                foreach (array_values($body['attribute_ids']) as $idx => $aid) {
+                    if ((int)$aid > 0) $ins->execute([$gid, (int)$aid, $idx + 1]);
+                }
+            }
+            if (array_key_exists('category_ids', $body) && is_array($body['category_ids'])) {
+                $pdo->prepare('DELETE FROM category_attribute_groups WHERE group_id = ?')->execute([$gid]);
+                $insC = $pdo->prepare('INSERT IGNORE INTO category_attribute_groups (category_id, group_id, sort_order) VALUES (?, ?, 0)');
+                foreach ($body['category_ids'] as $cid) {
+                    if ((int)$cid > 0) $insC->execute([(int)$cid, $gid]);
+                }
+            }
+            invalidateCmsCache();
+            logActivity($pdo, $admin, 'attribute_group_updated', 'attribute_group', (string)$gid, "Updated attribute group '{$name}'");
+            sendJson(['ok' => true, 'slug' => $slug]);
+        }
+        if ($method === 'DELETE') {
+            $pdo->prepare('DELETE FROM attribute_groups WHERE id = ?')->execute([$gid]);
+            invalidateCmsCache();
+            logActivity($pdo, $admin, 'attribute_group_deleted', 'attribute_group', (string)$gid, "Deleted attribute group #{$gid}");
+            sendJson(['ok' => true]);
+        }
+        return true;
+    }
+
+    // ------------------------------------------------------------------
+    // J. Cross-Catalog Product Variants Management
+    // ------------------------------------------------------------------
+    if ($route === '/admin/variants' && $method === 'GET') {
+        requirePermission($admin, 'products');
+        $where = ['1 = 1'];
+        $params = [];
+        if (!empty($_GET['q'])) {
+            $like = '%' . trim((string)$_GET['q']) . '%';
+            $where[] = '(p.name LIKE ? OR pv.variant_group LIKE ? OR pv.variant_label LIKE ? OR pv.sku LIKE ?)';
+            array_push($params, $like, $like, $like, $like);
+        }
+        $stmt = $pdo->prepare("
+            SELECT pv.*, p.name AS product_name, p.slug AS product_slug, c.name AS category_name
+            FROM product_variants pv
+            INNER JOIN products p ON p.id = pv.product_id
+            INNER JOIN categories c ON c.id = p.category_id
+            WHERE " . implode(' AND ', $where) . "
+            ORDER BY pv.product_id DESC, pv.variant_group ASC, pv.sort_order ASC
+            LIMIT 250
+        ");
+        $stmt->execute($params);
+        $rows = array_map(static function (array $r): array {
+            $r['id'] = (int)$r['id'];
+            $r['product_id'] = (int)$r['product_id'];
+            $r['is_available'] = (bool)$r['is_available'];
+            $r['price_override'] = $r['price_override'] !== null ? (float)$r['price_override'] : null;
+            return $r;
+        }, $stmt->fetchAll());
+        sendJson(['ok' => true, 'variants' => $rows]);
+    }
+
+    if (preg_match('#^/admin/variants/(\d+)$#', $route, $m)) {
+        requirePermission($admin, 'products');
+        $vid = (int)$m[1];
+        if ($method === 'PUT') {
+            $body = readJsonBody();
+            $pOver = isset($body['price_override']) && $body['price_override'] !== '' && $body['price_override'] !== null && is_numeric($body['price_override'])
+                ? (float)$body['price_override']
+                : null;
+            $pdo->prepare('
+                UPDATE product_variants
+                SET variant_group = ?, variant_label = ?, sku = ?, is_available = ?, price_override = ?
+                WHERE id = ?
+            ')->execute([
+                cleanString($body['variant_group'] ?? 'Option', 60) ?: 'Option',
+                cleanString($body['variant_label'] ?? '', 80) ?: 'Default',
+                cleanString($body['sku'] ?? null, 80),
+                !empty($body['is_available']) ? 1 : 0,
+                $pOver,
+                $vid,
+            ]);
+            invalidateCmsCache();
+            sendJson(['ok' => true]);
+        }
+        if ($method === 'DELETE') {
+            $pdo->prepare('DELETE FROM product_variants WHERE id = ?')->execute([$vid]);
+            invalidateCmsCache();
+            sendJson(['ok' => true]);
+        }
+        return true;
+    }
+
     return false;
 }
 
@@ -1220,34 +1628,86 @@ function saveProductRecord(PDO $pdo, ?int $id, array $body): int
 
         if (array_key_exists('attributes', $body) && is_array($body['attributes'])) {
             $pdo->prepare('DELETE FROM product_attributes WHERE product_id = ?')->execute([$id]);
-            $insAttr = $pdo->prepare('INSERT INTO product_attributes (product_id, attribute_name, attribute_value, sort_order) VALUES (?, ?, ?, ?)');
+            $insAttr = $pdo->prepare('
+                INSERT INTO product_attributes (product_id, attribute_id, attr_key, attribute_name, attribute_value, unit, show_on_detail, show_on_card, sort_order)
+                VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)
+            ');
+            $mirrorSeason = null;
+            $mirrorType = null;
+            $mirrorColor = null;
+            $mirrorMaterial = null;
             foreach (array_values($body['attributes']) as $idx => $attr) {
                 $aName = cleanString($attr['attribute_name'] ?? null, 100);
                 $aVal = cleanString($attr['attribute_value'] ?? null, 255);
                 if (!$aName || !$aVal) continue;
-                $insAttr->execute([$id, $aName, $aVal, $idx + 1]);
+                $aId = !empty($attr['attribute_id']) ? (int)$attr['attribute_id'] : null;
+                $aKey = cleanString($attr['attr_key'] ?? null, 100);
+                $aUnit = cleanString($attr['unit'] ?? null, 32);
+                $onDetail = array_key_exists('show_on_detail', $attr) ? (!empty($attr['show_on_detail']) ? 1 : 0) : 1;
+                $onCard = !empty($attr['show_on_card']) ? 1 : 0;
+                $insAttr->execute([$id, $aId, $aKey, $aName, $aVal, $aUnit, $onDetail, $onCard, $idx + 1]);
+
+                if ($aKey === 'season' || strtolower($aName) === 'season') $mirrorSeason = $aVal;
+                elseif ($aKey === 'product_type' || strtolower($aName) === 'kit type' || strtolower($aName) === 'product type') $mirrorType = $aVal;
+                elseif ($aKey === 'color' || strtolower($aName) === 'colorway' || strtolower($aName) === 'color') $mirrorColor = $aVal;
+                elseif ($aKey === 'material' || strtolower($aName) === 'material') $mirrorMaterial = $aVal;
             }
+            $pdo->prepare('UPDATE products SET season = COALESCE(season, ?), product_type = COALESCE(product_type, ?), color = COALESCE(color, ?), material = COALESCE(material, ?) WHERE id = ?')
+                ->execute([$mirrorSeason, $mirrorType, $mirrorColor, $mirrorMaterial, $id]);
         }
 
         if (array_key_exists('variants', $body) && is_array($body['variants'])) {
             $pdo->prepare('DELETE FROM product_variants WHERE product_id = ?')->execute([$id]);
-            $insVar = $pdo->prepare('INSERT INTO product_variants (product_id, variant_group, variant_label, is_available, price_override, sort_order) VALUES (?, ?, ?, ?, ?, ?)');
+            $insVar = $pdo->prepare('
+                INSERT INTO product_variants (product_id, variant_group, variant_label, sku, image_url, attribute_values_json, is_available, price_override, sort_order)
+                VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)
+            ');
             foreach (array_values($body['variants']) as $idx => $v) {
-                $grp = cleanString($v['variant_group'] ?? 'Size', 60);
+                $grp = cleanString($v['variant_group'] ?? 'Option', 60);
                 $lbl = cleanString($v['variant_label'] ?? null, 80);
                 if (!$grp || !$lbl) continue;
                 $pOver = isset($v['price_override']) && $v['price_override'] !== '' && $v['price_override'] !== null && is_numeric($v['price_override'])
                     ? (float)$v['price_override']
                     : null;
-                $insVar->execute([$id, $grp, $lbl, !empty($v['is_available']) ? 1 : 0, $pOver, $idx + 1]);
+                $attrJson = isset($v['attribute_values']) && is_array($v['attribute_values'])
+                    ? json_encode($v['attribute_values'], JSON_UNESCAPED_UNICODE)
+                    : null;
+                $insVar->execute([
+                    $id, $grp, $lbl,
+                    cleanString($v['sku'] ?? null, 80),
+                    cleanUrl($v['image_url'] ?? null, true),
+                    $attrJson,
+                    !empty($v['is_available']) ? 1 : 0,
+                    $pOver,
+                    $idx + 1,
+                ]);
             }
         }
 
         if (array_key_exists('collection_ids', $body) && is_array($body['collection_ids'])) {
             $pdo->prepare('DELETE FROM collection_products WHERE product_id = ?')->execute([$id]);
             $insCol = $pdo->prepare('INSERT IGNORE INTO collection_products (collection_id, product_id, sort_order) VALUES (?, ?, 0)');
-            foreach ($body['collection_ids'] as $cid) {
-                if ((int)$cid > 0) $insCol->execute([(int)$cid, $id]);
+            $cleanCids = array_values(array_filter(array_map('intval', $body['collection_ids']), static fn(int $c): bool => $c > 0));
+            foreach ($cleanCids as $cid) {
+                $insCol->execute([$cid, $id]);
+            }
+            if (empty($body['club_id']) && !empty($cleanCids)) {
+                $ph = implode(',', array_fill(0, count($cleanCids), '?'));
+                $clubMatch = $pdo->prepare("SELECT legacy_club_id FROM collections WHERE id IN ({$ph}) AND legacy_club_id IS NOT NULL ORDER BY sort_order ASC LIMIT 1");
+                $clubMatch->execute($cleanCids);
+                $matchedClubId = $clubMatch->fetchColumn();
+                if ($matchedClubId) {
+                    $pdo->prepare('UPDATE products SET club_id = ? WHERE id = ?')->execute([(int)$matchedClubId, $id]);
+                }
+            }
+        }
+        if (!empty($body['club_id'])) {
+            $cLink = $pdo->prepare('SELECT id FROM collections WHERE legacy_club_id = ? LIMIT 1');
+            $cLink->execute([(int)$body['club_id']]);
+            $mappedColId = $cLink->fetchColumn();
+            if ($mappedColId) {
+                $pdo->prepare('INSERT IGNORE INTO collection_products (collection_id, product_id, sort_order) VALUES (?, ?, 0)')
+                    ->execute([(int)$mappedColId, $id]);
             }
         }
 
@@ -1256,5 +1716,140 @@ function saveProductRecord(PDO $pdo, ?int $id, array $body): int
     } catch (Throwable $e) {
         if ($pdo->inTransaction()) $pdo->rollBack();
         throw $e;
+    }
+}
+
+function syncCategoryAttributeGroups(PDO $pdo, int $categoryId, array $groupIds): void
+{
+    $pdo->prepare('DELETE FROM category_attribute_groups WHERE category_id = ?')->execute([$categoryId]);
+    $ins = $pdo->prepare('INSERT IGNORE INTO category_attribute_groups (category_id, group_id, sort_order) VALUES (?, ?, ?)');
+    foreach (array_values($groupIds) as $idx => $gid) {
+        if ((int)$gid > 0) $ins->execute([$categoryId, (int)$gid, $idx + 1]);
+    }
+}
+
+function getCategoryResolvedAttributes(PDO $pdo, int $categoryId): array
+{
+    if ($categoryId <= 0) return [];
+    $catIds = [$categoryId];
+    $pStmt = $pdo->prepare('SELECT parent_id FROM categories WHERE id = ? LIMIT 1');
+    $pStmt->execute([$categoryId]);
+    $parentId = $pStmt->fetchColumn();
+    if ($parentId) {
+        $catIds[] = (int)$parentId;
+    }
+    $ph = implode(',', array_fill(0, count($catIds), '?'));
+    $stmt = $pdo->prepare("
+        SELECT ad.*, ag.name AS group_name, ag.id AS group_id
+        FROM category_attribute_groups cag
+        INNER JOIN attribute_groups ag ON ag.id = cag.group_id AND ag.is_active = 1
+        INNER JOIN attribute_group_items agi ON agi.group_id = ag.id
+        INNER JOIN attribute_definitions ad ON ad.id = agi.attribute_id AND ad.is_active = 1
+        WHERE cag.category_id IN ({$ph})
+        ORDER BY cag.sort_order ASC, agi.sort_order ASC, ad.sort_order ASC, ad.id ASC
+    ");
+    $stmt->execute($catIds);
+    $seen = [];
+    $out = [];
+    foreach ($stmt->fetchAll() as $r) {
+        $aid = (int)$r['id'];
+        if (isset($seen[$aid])) continue;
+        $seen[$aid] = true;
+        $out[] = [
+            'id' => $aid,
+            'name' => $r['name'],
+            'attr_key' => $r['attr_key'],
+            'description' => $r['description'],
+            'data_type' => $r['data_type'],
+            'unit' => $r['unit'],
+            'options' => $r['options_json'] ? (json_decode((string)$r['options_json'], true) ?: []) : [],
+            'default_value' => $r['default_value'],
+            'is_required' => (bool)$r['is_required'],
+            'is_filterable' => (bool)$r['is_filterable'],
+            'is_searchable' => (bool)$r['is_searchable'],
+            'show_on_detail' => (bool)$r['show_on_detail'],
+            'show_on_card' => (bool)$r['show_on_card'],
+            'group_name' => $r['group_name'],
+        ];
+    }
+    return $out;
+}
+
+function syncClubFromCollection(PDO $pdo, int $collectionId): void
+{
+    $stmt = $pdo->prepare('SELECT * FROM collections WHERE id = ? LIMIT 1');
+    $stmt->execute([$collectionId]);
+    $col = $stmt->fetch();
+    if (!$col) return;
+
+    $isClubType = in_array($col['collection_type'], ['football_club', 'national_team'], true);
+    if (!$isClubType && empty($col['legacy_club_id'])) return;
+
+    $entityType = $col['collection_type'] === 'national_team' ? 'national_team' : 'club';
+    if (!empty($col['legacy_club_id'])) {
+        $pdo->prepare('
+            UPDATE clubs
+            SET name = ?, short_name = ?, slug = ?, entity_type = ?, league = ?, country = ?,
+                logo_url = ?, cover_image_url = ?, description = ?, is_featured = ?, sort_order = ?, is_active = ?,
+                seo_title = ?, seo_description = ?
+            WHERE id = ?
+        ')->execute([
+            $col['name'], $col['short_name'] ?: $col['name'], $col['slug'], $entityType,
+            $col['subtitle'], $col['country'], $col['logo_url'], $col['image_url'],
+            $col['description'], $col['is_featured'], $col['sort_order'], $col['is_active'],
+            $col['seo_title'], $col['seo_description'], (int)$col['legacy_club_id'],
+        ]);
+    } elseif ($isClubType) {
+        $clubSlug = uniqueSlug($pdo, 'clubs', $col['slug']);
+        $pdo->prepare('
+            INSERT INTO clubs (name, short_name, slug, entity_type, league, country, logo_url, cover_image_url, description, is_featured, sort_order, is_active, seo_title, seo_description)
+            VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+        ')->execute([
+            $col['name'], $col['short_name'] ?: $col['name'], $clubSlug, $entityType,
+            $col['subtitle'], $col['country'], $col['logo_url'], $col['image_url'],
+            $col['description'], $col['is_featured'], $col['sort_order'], $col['is_active'],
+            $col['seo_title'], $col['seo_description'],
+        ]);
+        $newClubId = (int)$pdo->lastInsertId();
+        $pdo->prepare('UPDATE collections SET legacy_club_id = ? WHERE id = ?')->execute([$newClubId, $collectionId]);
+    }
+}
+
+function syncCollectionFromClub(PDO $pdo, int $clubId): void
+{
+    $stmt = $pdo->prepare('SELECT * FROM clubs WHERE id = ? LIMIT 1');
+    $stmt->execute([$clubId]);
+    $club = $stmt->fetch();
+    if (!$club) return;
+
+    $colType = $club['entity_type'] === 'national_team' ? 'national_team' : 'football_club';
+    $existStmt = $pdo->prepare('SELECT id FROM collections WHERE legacy_club_id = ? LIMIT 1');
+    $existStmt->execute([$clubId]);
+    $colId = $existStmt->fetchColumn();
+
+    if ($colId) {
+        $pdo->prepare('
+            UPDATE collections
+            SET name = ?, short_name = ?, slug = ?, collection_type = ?, subtitle = ?, country = ?,
+                logo_url = ?, image_url = ?, description = ?, is_featured = ?, sort_order = ?, is_active = ?,
+                seo_title = ?, seo_description = ?
+            WHERE id = ?
+        ')->execute([
+            $club['name'], $club['short_name'] ?: $club['name'], $club['slug'], $colType,
+            $club['league'], $club['country'], $club['logo_url'], $club['cover_image_url'] ?: $club['logo_url'],
+            $club['description'], $club['is_featured'], $club['sort_order'], $club['is_active'],
+            $club['seo_title'], $club['seo_description'], (int)$colId,
+        ]);
+    } else {
+        $colSlug = uniqueSlug($pdo, 'collections', $club['slug']);
+        $pdo->prepare('
+            INSERT INTO collections (name, short_name, slug, collection_type, subtitle, country, logo_url, image_url, description, filter_type, display_style, is_featured, sort_order, is_active, seo_title, seo_description, legacy_club_id)
+            VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, "manual", "logo_grid", ?, ?, ?, ?, ?, ?)
+        ')->execute([
+            $club['name'], $club['short_name'] ?: $club['name'], $colSlug, $colType,
+            $club['league'], $club['country'], $club['logo_url'], $club['cover_image_url'] ?: $club['logo_url'],
+            $club['description'], $club['is_featured'], $club['sort_order'], $club['is_active'],
+            $club['seo_title'], $club['seo_description'], $clubId,
+        ]);
     }
 }

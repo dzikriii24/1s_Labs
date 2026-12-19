@@ -11,7 +11,7 @@ interface SearchModalProps {
 }
 
 const RECENT_KEY = 'kolekt_recent_searches_v1';
-const QUICK_QUERIES = ['Manchester United', 'Real Madrid', 'Barcelona', 'Argentina', 'Away Jersey'];
+const QUICK_QUERIES = ['Manchester United', 'Adidas', 'Nike', 'Retro', 'Home'];
 
 function readRecentSearches(): string[] {
   try {

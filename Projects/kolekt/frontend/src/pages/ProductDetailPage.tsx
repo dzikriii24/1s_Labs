@@ -201,6 +201,8 @@ export function ProductDetailPage() {
     phone: whatsappNumber,
     productName: product.name,
     pageUrl: typeof window !== 'undefined' ? window.location.href : `https://kolekt.1slabs.my.id/product/${product.slug}`,
+    categoryName: product.category?.name,
+    collectionName: product.collections?.[0]?.name || product.club?.name,
     clubName: product.club?.name,
     brandName: product.brand?.name,
     season: product.season,
@@ -214,7 +216,24 @@ export function ProductDetailPage() {
   if (product.sku) {
     specItems.push({ label: 'SKU', value: product.sku, copyable: true });
   }
-  if (product.club && pd.show_club !== false) {
+  if (product.collections && product.collections.length > 0 && pd.show_club !== false) {
+    for (const col of product.collections) {
+      const colRoute =
+        col.collection_type === 'football_club' || col.collection_type === 'national_team'
+          ? `/clubs/${col.slug}`
+          : `/collections/${col.slug}`;
+      specItems.push({
+        label:
+          col.collection_type === 'national_team'
+            ? 'National Team'
+            : col.collection_type === 'football_club'
+              ? 'Club'
+              : 'Collection',
+        value: col.name,
+        to: colRoute,
+      });
+    }
+  } else if (product.club && pd.show_club !== false) {
     specItems.push({
       label: product.club.entity_type === 'national_team' ? 'National Team' : 'Club',
       value: product.club.name,
@@ -223,7 +242,7 @@ export function ProductDetailPage() {
   }
   if (product.brand && pd.show_brand !== false) {
     specItems.push({
-      label: 'Manufacturer',
+      label: 'Brand',
       value: product.brand.name,
       to: `/brand/${product.brand.slug}`,
     });
@@ -235,33 +254,53 @@ export function ProductDetailPage() {
       to: `/category/${product.category.slug}`,
     });
   }
-  if (product.season) {
+
+  const seenAttrKeys = new Set<string>();
+  const seenLabels = new Set<string>();
+  for (const attr of product.attributes) {
+    if (attr.show_on_detail === false) continue;
+    if (attr.attr_key) seenAttrKeys.add(attr.attr_key);
+    seenLabels.add(attr.attribute_name.trim().toLowerCase());
+    const lowerName = attr.attribute_name.toLowerCase();
+    const isCode = lowerName.includes('code') || lowerName.includes('sku');
+    const formattedVal = attr.unit ? `${attr.attribute_value} ${attr.unit}` : attr.attribute_value;
+    const toUrl =
+      attr.attr_key === 'season'
+        ? `/products?season=${encodeURIComponent(attr.attribute_value)}`
+        : attr.attr_key === 'product_type'
+          ? `/products?type=${encodeURIComponent(attr.attribute_value)}`
+          : undefined;
+
+    specItems.push({
+      label: attr.attribute_name,
+      value: formattedVal,
+      to: toUrl,
+      copyable: isCode,
+    });
+  }
+
+  if (product.season && !seenAttrKeys.has('season') && !seenLabels.has('season')) {
     specItems.push({
       label: 'Season',
       value: product.season,
       to: `/products?season=${encodeURIComponent(product.season)}`,
     });
   }
-  if (product.product_type) {
+  if (product.product_type && !seenAttrKeys.has('product_type') && !seenLabels.has('kit type') && !seenLabels.has('type')) {
     specItems.push({
-      label: 'Kit Type',
+      label: 'Edition / Type',
       value: product.product_type,
       to: `/products?type=${encodeURIComponent(product.product_type)}`,
     });
   }
-  if (product.color) specItems.push({ label: 'Colorway', value: product.color });
-  if (product.material) specItems.push({ label: 'Material', value: product.material });
+  if (product.color && !seenAttrKeys.has('color') && !seenLabels.has('colorway') && !seenLabels.has('color')) {
+    specItems.push({ label: 'Color', value: product.color });
+  }
+  if (product.material && !seenAttrKeys.has('material') && !seenLabels.has('material')) {
+    specItems.push({ label: 'Material', value: product.material });
+  }
   if (product.condition_status) specItems.push({ label: 'Condition', value: product.condition_status });
   if (product.authenticity_status) specItems.push({ label: 'Authenticity', value: product.authenticity_status });
-
-  for (const attr of product.attributes) {
-    const isCode = attr.attribute_name.toLowerCase().includes('code') || attr.attribute_name.toLowerCase().includes('sku');
-    specItems.push({
-      label: attr.attribute_name,
-      value: attr.attribute_value,
-      copyable: isCode,
-    });
-  }
 
   const showBreadcrumbs = features.breadcrumbs_enabled !== false && pd.show_breadcrumbs !== false;
   const showPrice = features.prices_enabled !== false && pd.show_price !== false;
@@ -309,12 +348,23 @@ export function ProductDetailPage() {
 
         <div className="lg:col-span-6">
           <div className="flex flex-wrap items-center gap-2 text-xs font-medium text-[#737373]">
-            {pd.show_club !== false && product.club && (
-              <Link to={`/clubs/${product.club.slug}`} className="hover:text-[#171717] hover:underline">
-                {product.club.name}
+            {pd.show_club !== false && (product.collections?.[0] || product.club) && (
+              <Link
+                to={
+                  product.collections?.[0] &&
+                  product.collections[0].collection_type !== 'football_club' &&
+                  product.collections[0].collection_type !== 'national_team'
+                    ? `/collections/${product.collections[0].slug}`
+                    : product.club
+                      ? `/clubs/${product.club.slug}`
+                      : `/collections/${product.collections![0].slug}`
+                }
+                className="hover:text-[#171717] hover:underline"
+              >
+                {product.collections?.[0]?.name || product.club?.name}
               </Link>
             )}
-            {pd.show_club !== false && product.club && pd.show_brand !== false && product.brand && <span>·</span>}
+            {pd.show_club !== false && (product.collections?.[0] || product.club) && pd.show_brand !== false && product.brand && <span>·</span>}
             {pd.show_brand !== false && product.brand && (
               <Link to={`/brand/${product.brand.slug}`} className="hover:text-[#171717] hover:underline">
                 {product.brand.name}
@@ -322,7 +372,10 @@ export function ProductDetailPage() {
             )}
             {product.category && (
               <>
-                <span>·</span>
+                {(pd.show_club !== false && (product.collections?.[0] || product.club)) ||
+                (pd.show_brand !== false && product.brand) ? (
+                  <span>·</span>
+                ) : null}
                 <Link to={`/category/${product.category.slug}`} className="hover:text-[#171717] hover:underline">
                   {product.category.name}
                 </Link>

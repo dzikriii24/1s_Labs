@@ -41,10 +41,18 @@ async function fetchJson<T>(path: string, signal?: AbortSignal): Promise<T> {
   return data as T;
 }
 
-function buildQuery(params: Record<string, string | number | undefined | null>): string {
+function buildQuery(params: Record<string, string | number | undefined | null | Record<string, string>>): string {
   const qs = new URLSearchParams();
   Object.entries(params).forEach(([key, val]) => {
-    if (val !== undefined && val !== null && String(val).trim() !== '') {
+    if (key === 'attrs' && val && typeof val === 'object') {
+      Object.entries(val as Record<string, string>).forEach(([ak, av]) => {
+        if (av !== undefined && av !== null && String(av).trim() !== '') {
+          qs.set(`attr[${ak}]`, String(av).trim());
+        }
+      });
+      return;
+    }
+    if (val !== undefined && val !== null && typeof val !== 'object' && String(val).trim() !== '') {
       qs.set(key, String(val).trim());
     }
   });
@@ -100,12 +108,14 @@ export const catalogApi = {
       category?: string;
       brand?: string;
       club?: string;
+      collection?: string;
       entity_type?: string;
       season?: string;
       type?: string;
       availability?: string;
       min_price?: string;
       max_price?: string;
+      attrs?: Record<string, string>;
       sort?: string;
       page?: number;
       limit?: number;
@@ -141,10 +151,12 @@ export const catalogApi = {
       entity_type?: string;
       brand?: string;
       club?: string;
+      collection?: string;
       season?: string;
       type?: string;
       min_price?: string;
       max_price?: string;
+      attrs?: Record<string, string>;
       sort?: string;
       page?: number;
     } = {},
@@ -170,10 +182,12 @@ export const catalogApi = {
       entity_type?: string;
       category?: string;
       club?: string;
+      collection?: string;
       season?: string;
       type?: string;
       min_price?: string;
       max_price?: string;
+      attrs?: Record<string, string>;
       sort?: string;
       page?: number;
     } = {},
@@ -202,6 +216,7 @@ export const catalogApi = {
       brand?: string;
       min_price?: string;
       max_price?: string;
+      attrs?: Record<string, string>;
       sort?: string;
       page?: number;
     } = {},
@@ -216,8 +231,8 @@ export const catalogApi = {
     }>(`/clubs/${encodeURIComponent(slug)}${buildQuery(params)}`, signal);
   },
 
-  getCollections(signal?: AbortSignal) {
-    return fetchJson<{ ok: boolean; collections: Collection[] }>('/collections', signal);
+  getCollections(params: { collection_type?: string; q?: string } = {}, signal?: AbortSignal) {
+    return fetchJson<{ ok: boolean; collections: Collection[] }>(`/collections${buildQuery(params)}`, signal);
   },
 
   getCollection(
@@ -232,6 +247,7 @@ export const catalogApi = {
       club?: string;
       min_price?: string;
       max_price?: string;
+      attrs?: Record<string, string>;
       sort?: string;
       page?: number;
     } = {},
@@ -252,6 +268,7 @@ export const catalogApi = {
       query: string;
       products: ProductSummary[];
       clubs: Club[];
+      collections?: Collection[];
       categories: Category[];
       brands: Brand[];
       suggestions: {

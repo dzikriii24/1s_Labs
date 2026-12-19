@@ -10,10 +10,12 @@ export interface ActiveFilterState {
   category?: string;
   brand?: string;
   club?: string;
+  collection?: string;
   season?: string;
   type?: string;
   min_price?: string;
   max_price?: string;
+  attrs?: Record<string, string>;
   sort?: string;
 }
 
@@ -26,6 +28,7 @@ interface ProductFiltersProps {
   showCategory?: boolean;
   showBrand?: boolean;
   showClub?: boolean;
+  showCollection?: boolean;
   showSearch?: boolean;
   totalCount?: number;
 }
@@ -295,10 +298,21 @@ export function ProductFilters({
     count: b.product_count,
   }));
 
-  const seasonOptions: FilterOption[] = seasons.map((s) => ({ value: s, label: s }));
-  const typeOptions: FilterOption[] = productTypes.map((t) => ({ value: t, label: t }));
+  const collectionOptions: FilterOption[] = (facets?.collections ?? []).map((col) => ({
+    value: col.slug,
+    label: col.name,
+    count: col.product_count,
+    logoUrl: col.logo_url ?? null,
+  }));
 
-  // Entity type counts from club facets
+  const dynamicAttrs = facets?.dynamic_attributes ?? [];
+  const hasDynSeason = dynamicAttrs.some((d) => d.attr_key === 'season');
+  const hasDynType = dynamicAttrs.some((d) => d.attr_key === 'product_type');
+
+  const seasonOptions: FilterOption[] = !hasDynSeason ? seasons.map((s) => ({ value: s, label: s })) : [];
+  const typeOptions: FilterOption[] = !hasDynType ? productTypes.map((t) => ({ value: t, label: t })) : [];
+
+  // Entity type counts from club facets (only shown if clubs & national teams both exist)
   const allClubProdCount = (facets?.clubs ?? []).reduce((sum, c) => sum + c.product_count, 0);
   const clubProdCount = (facets?.clubs ?? [])
     .filter((c) => c.entity_type === 'club')
@@ -308,7 +322,7 @@ export function ProductFilters({
     .reduce((sum, c) => sum + c.product_count, 0);
 
   // Build removable active filter chips
-  const activeChips: { key: keyof ActiveFilterState; label: string; clearPatch: Partial<ActiveFilterState> }[] = [];
+  const activeChips: { key: string; label: string; clearPatch: Partial<ActiveFilterState> }[] = [];
   if (values.q) activeChips.push({ key: 'q', label: `"${values.q}"`, clearPatch: { q: '' } });
   if (values.entity_type) {
     activeChips.push({
@@ -321,9 +335,13 @@ export function ProductFilters({
     const label = categoryOptions.find((o) => o.value === values.category)?.label ?? values.category;
     activeChips.push({ key: 'category', label: `Category: ${label}`, clearPatch: { category: '' } });
   }
+  if (values.collection) {
+    const label = collectionOptions.find((o) => o.value === values.collection)?.label ?? values.collection;
+    activeChips.push({ key: 'collection', label: `Collection: ${label}`, clearPatch: { collection: '' } });
+  }
   if (values.club) {
     const label = (facets?.clubs ?? []).find((o) => o.slug === values.club)?.name ?? values.club;
-    activeChips.push({ key: 'club', label: `Club: ${label}`, clearPatch: { club: '' } });
+    activeChips.push({ key: 'club', label: `Collection: ${label}`, clearPatch: { club: '' } });
   }
   if (values.brand) {
     const label = brandOptions.find((o) => o.value === values.brand)?.label ?? values.brand;
@@ -334,6 +352,18 @@ export function ProductFilters({
   }
   if (values.type) {
     activeChips.push({ key: 'type', label: `Type: ${values.type}`, clearPatch: { type: '' } });
+  }
+  if (values.attrs) {
+    Object.entries(values.attrs).forEach(([ak, av]) => {
+      if (!av) return;
+      const meta = dynamicAttrs.find((d) => d.attr_key === ak);
+      const label = meta ? `${meta.name}: ${av}${meta.unit ? ` ${meta.unit}` : ''}` : `${ak}: ${av}`;
+      activeChips.push({
+        key: `attr_${ak}`,
+        label,
+        clearPatch: { attrs: { ...(values.attrs || {}), [ak]: '' } },
+      });
+    });
   }
   if (values.min_price || values.max_price) {
     const matchedPreset = PRICE_PRESETS.find(
@@ -355,8 +385,9 @@ export function ProductFilters({
   const hasAnyFacet =
     allowFilters &&
     ((showCategory && ef.category !== false && categoryOptions.length > 0) ||
-      (showClub && ef.club !== false && clubOptions.length > 0) ||
+      (showClub && ef.club !== false && (clubOptions.length > 0 || collectionOptions.length > 0)) ||
       (showBrand && ef.brand !== false && brandOptions.length > 0) ||
+      (ef.dynamic_attributes !== false && dynamicAttrs.length > 0) ||
       (ef.season !== false && seasonOptions.length > 0) ||
       (ef.product_type !== false && typeOptions.length > 0) ||
       (ef.price_range !== false && features.prices_enabled !== false && hasPriceData));
@@ -373,15 +404,15 @@ export function ProductFilters({
       {/* Top Toolbar: Segmented Tabs or Search + Mobile Filter Toggle + Item Count + Sort Popover */}
       <div className="flex flex-wrap items-center justify-between gap-3">
         <div className="flex flex-1 flex-wrap items-center gap-2.5">
-          {showEntityTabs && allowFilters && ef.entity_type !== false && (
+          {showEntityTabs && allowFilters && ef.entity_type !== false && clubProdCount > 0 && nationalProdCount > 0 && (
             <div
               role="tablist"
-              aria-label="Filter by team scope"
+              aria-label="Filter by collection group"
               className="inline-flex rounded-full border border-[#EAEAEA] bg-[#F8F8F8] p-1"
             >
               {[
-                { key: '', label: 'All Jerseys', count: allClubProdCount },
-                { key: 'club', label: 'Football Clubs', count: clubProdCount },
+                { key: '', label: 'All Items', count: allClubProdCount },
+                { key: 'club', label: 'Clubs', count: clubProdCount },
                 { key: 'national_team', label: 'National Teams', count: nationalProdCount },
               ].map((tab) => {
                 const active = activeEntityType === tab.key;
@@ -524,15 +555,26 @@ export function ProductFilters({
             />
           )}
 
-          {showClub && ef.club !== false && clubOptions.length > 0 && (
+          {showClub && ef.collections !== false && collectionOptions.length > 0 ? (
             <PopoverSelect
-              label="Club"
-              allLabel="All Clubs & Teams"
-              value={values.club || ''}
-              options={clubOptions}
+              label="Collection"
+              allLabel="All Collections"
+              value={values.collection || ''}
+              options={collectionOptions}
               searchable
-              onSelect={(val) => onChange({ club: val })}
+              onSelect={(val) => onChange({ collection: val })}
             />
+          ) : (
+            showClub && ef.club !== false && clubOptions.length > 0 && (
+              <PopoverSelect
+                label="Collection"
+                allLabel="All Collections"
+                value={values.club || ''}
+                options={clubOptions}
+                searchable
+                onSelect={(val) => onChange({ club: val })}
+              />
+            )
           )}
 
           {showBrand && ef.brand !== false && brandOptions.length > 0 && (
@@ -544,6 +586,44 @@ export function ProductFilters({
               onSelect={(val) => onChange({ brand: val })}
             />
           )}
+
+          {ef.dynamic_attributes !== false &&
+            dynamicAttrs.map((attr) => {
+              const currentVal =
+                attr.attr_key === 'season'
+                  ? values.season || values.attrs?.season || ''
+                  : attr.attr_key === 'product_type'
+                    ? values.type || values.attrs?.product_type || ''
+                    : values.attrs?.[attr.attr_key] || '';
+              return (
+                <PopoverSelect
+                  key={attr.attr_key}
+                  label={attr.name}
+                  allLabel={`All ${attr.name}`}
+                  value={currentVal}
+                  options={attr.values.map((v) => ({
+                    value: v.value,
+                    label: attr.unit ? `${v.value} ${attr.unit}` : v.value,
+                    count: v.count,
+                  }))}
+                  searchable={attr.values.length > 8}
+                  onSelect={(val) => {
+                    if (attr.attr_key === 'season') {
+                      onChange({ season: val });
+                    } else if (attr.attr_key === 'product_type') {
+                      onChange({ type: val });
+                    } else {
+                      onChange({
+                        attrs: {
+                          ...(values.attrs || {}),
+                          [attr.attr_key]: val,
+                        },
+                      });
+                    }
+                  }}
+                />
+              );
+            })}
 
           {ef.season !== false && seasonOptions.length > 0 && (
             <PopoverSelect
@@ -557,8 +637,8 @@ export function ProductFilters({
 
           {ef.product_type !== false && typeOptions.length > 0 && (
             <PopoverSelect
-              label="Kit Type"
-              allLabel="All Kit Types"
+              label="Type"
+              allLabel="All Types"
               value={values.type || ''}
               options={typeOptions}
               onSelect={(val) => onChange({ type: val })}

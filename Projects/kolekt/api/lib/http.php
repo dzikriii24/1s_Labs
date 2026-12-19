@@ -97,7 +97,7 @@ function csvCell(mixed $val): string
 
 function uniqueSlug(PDO $pdo, string $table, string $baseSlug, ?int $excludeId = null): string
 {
-    $allowed = ['products', 'categories', 'brands', 'clubs', 'collections', 'pages', 'size_charts'];
+    $allowed = ['products', 'categories', 'brands', 'clubs', 'collections', 'pages', 'size_charts', 'attribute_groups'];
     if (!in_array($table, $allowed, true)) {
         throw new InvalidArgumentException('Invalid table for slug check.');
     }

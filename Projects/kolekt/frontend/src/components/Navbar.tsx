@@ -8,7 +8,7 @@ import { SearchModal } from './SearchModal';
 import { MobileNavigation } from './MobileNavigation';
 import type { NavigationPayload, PublicNavItem } from '../types/catalog';
 
-type DropdownKey = 'catalog_master' | 'categories' | 'collections' | 'clubs' | 'brands' | 'custom';
+type DropdownKey = string;
 
 const FALLBACK_NAV_ITEMS: PublicNavItem[] = [
   { id: 1, parent_id: null, column_group: null, label: 'Catalog', url: '/products', target_type: 'products', is_external: false, open_new_tab: false, icon: null, dropdown_type: 'catalog_master', sort_order: 1, children: [] },

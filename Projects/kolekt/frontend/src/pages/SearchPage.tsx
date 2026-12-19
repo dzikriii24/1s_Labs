@@ -8,9 +8,10 @@ import { ProductGrid } from '../components/ProductGrid';
 import { ClubCard } from '../components/ClubCard';
 import { CategoryCard } from '../components/CategoryCard';
 import { BrandCard } from '../components/BrandCard';
+import { CollectionCard } from '../components/CollectionCard';
 import { ProductGridSkeleton } from '../components/LoadingState';
 import { EmptyState, ErrorState } from '../components/EmptyState';
-import type { Brand, Category, Club, ProductSummary } from '../types/catalog';
+import type { Brand, Category, Club, Collection, ProductSummary } from '../types/catalog';
 
 export function SearchPage() {
   const [searchParams, setSearchParams] = useSearchParams();
@@ -18,11 +19,12 @@ export function SearchPage() {
 
   useSeo({
     title: q ? `Search: ${q}` : 'Search Catalog',
-    description: 'Search football clubs, national teams, jerseys, categories, and brands on KOLEKT.',
+    description: 'Search products, collections, categories, and brands on KOLEKT.',
   });
 
   const [products, setProducts] = useState<ProductSummary[]>([]);
   const [clubs, setClubs] = useState<Club[]>([]);
+  const [collections, setCollections] = useState<Collection[]>([]);
   const [categories, setCategories] = useState<Category[]>([]);
   const [brands, setBrands] = useState<Brand[]>([]);
   const [suggestions, setSuggestions] = useState<{
@@ -41,6 +43,7 @@ export function SearchPage() {
       .then((res) => {
         setProducts(res.products);
         setClubs(res.clubs);
+        setCollections(res.collections || []);
         setCategories(res.categories);
         setBrands(res.brands);
         setSuggestions(res.suggestions);
@@ -57,7 +60,7 @@ export function SearchPage() {
     return cancel;
   }, [load]);
 
-  const totalMatches = products.length + clubs.length + categories.length + brands.length;
+  const totalMatches = products.length + clubs.length + collections.length + categories.length + brands.length;
 
   return (
     <div className="mx-auto max-w-[1280px] px-4 py-10 sm:px-6 sm:py-12 lg:px-8">
@@ -71,7 +74,7 @@ export function SearchPage() {
             key={q}
             size="md"
             initialValue={q}
-            placeholder="Try Manchester United, Real Madrid, Adidas, Japan..."
+            placeholder="Search products, brands, categories, or collections..."
             onSubmitSearch={(nextQ) => {
               if (nextQ) setSearchParams({ q: nextQ });
               else setSearchParams({});
@@ -87,7 +90,7 @@ export function SearchPage() {
       ) : !q ? (
         <div className="space-y-8">
           <div>
-            <h2 className="text-sm font-semibold text-[#171717]">Popular Clubs &amp; Teams</h2>
+            <h2 className="text-sm font-semibold text-[#171717]">Popular Highlights</h2>
             <div className="mt-3 flex flex-wrap gap-2">
               {suggestions.clubs.map((c) => (
                 <Link
@@ -123,9 +126,9 @@ export function SearchPage() {
           <EmptyState
             icon={<SearchIcon className="h-5 w-5 stroke-[1.5]" />}
             title={`No results for "${q}"`}
-            description="We could not find any matching products, clubs, categories, or brands. Try another keyword or explore suggestions below."
-            actionLabel="Browse All Clubs"
-            actionTo="/clubs"
+            description="We could not find any matching products, collections, categories, or brands. Try another keyword or explore suggestions below."
+            actionLabel="Browse Catalog"
+            actionTo="/products"
             secondaryLabel="View Categories"
             secondaryTo="/categories"
           />
@@ -155,6 +158,19 @@ export function SearchPage() {
                 Products ({products.length})
               </h2>
               <ProductGrid products={products} />
+            </section>
+          )}
+
+          {collections.length > 0 && (
+            <section>
+              <h2 className="mb-5 text-lg font-bold tracking-tight text-[#171717]">
+                Collections ({collections.length})
+              </h2>
+              <div className="grid grid-cols-1 gap-5 sm:grid-cols-2 lg:grid-cols-4">
+                {collections.map((col) => (
+                  <CollectionCard key={col.id} collection={col} />
+                ))}
+              </div>
             </section>
           )}
 

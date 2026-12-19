@@ -140,6 +140,7 @@ export interface ProductCardConfig {
   show_badge: boolean;
   show_availability: boolean;
   show_favorite: boolean;
+  show_custom_attributes?: boolean;
 }
 
 export interface CatalogSettingsConfig {
@@ -160,6 +161,8 @@ export interface CatalogSettingsConfig {
     product_type: boolean;
     price_range: boolean;
     availability: boolean;
+    collections?: boolean;
+    dynamic_attributes?: boolean;
   };
 }
 
@@ -398,6 +401,7 @@ export interface AdminProductRow {
   category_name: string;
   brand_name: string | null;
   club_name: string | null;
+  collection_names?: string | null;
   primary_image: string | null;
   updated_at: string;
 }
@@ -409,7 +413,11 @@ export interface AdminCategory {
   slug: string;
   description: string | null;
   image_url: string | null;
+  icon?: string | null;
   size_chart_id: number | null;
+  layout_type?: string;
+  filter_config?: Record<string, unknown> | null;
+  attribute_group_ids?: number[];
   sort_order: number;
   is_featured: boolean;
   is_active: boolean;
@@ -458,17 +466,83 @@ export interface AdminClub {
 export interface AdminCollection {
   id: number;
   name: string;
+  short_name?: string | null;
   slug: string;
+  collection_type?: string;
   subtitle: string | null;
+  country?: string | null;
+  logo_url?: string | null;
   description: string | null;
   image_url: string | null;
-  filter_type: 'manual' | 'product_type' | 'entity_type' | 'category';
+  filter_type: 'manual' | 'product_type' | 'entity_type' | 'category' | 'brand' | 'collection_type';
   filter_value: string | null;
+  display_style?: 'logo_grid' | 'image_grid' | 'cards' | 'carousel' | 'list';
   is_featured: boolean;
   sort_order: number;
   is_active: boolean;
+  seo_title?: string | null;
+  seo_description?: string | null;
+  legacy_club_id?: number | null;
   product_count: number;
   product_ids: number[];
+}
+
+export type AttributeDataType =
+  | 'text'
+  | 'number'
+  | 'decimal'
+  | 'select'
+  | 'multiselect'
+  | 'boolean'
+  | 'color'
+  | 'date'
+  | 'url'
+  | 'measurement';
+
+export interface AdminAttributeDefinition {
+  id: number;
+  name: string;
+  attr_key: string;
+  description: string | null;
+  data_type: AttributeDataType;
+  unit: string | null;
+  options: string[];
+  default_value: string | null;
+  is_required: boolean;
+  is_filterable: boolean;
+  is_searchable: boolean;
+  show_on_detail: boolean;
+  show_on_card: boolean;
+  sort_order: number;
+  is_active: boolean;
+  group_ids?: number[];
+  group_name?: string;
+}
+
+export interface AdminAttributeGroup {
+  id: number;
+  name: string;
+  slug: string;
+  description: string | null;
+  sort_order: number;
+  is_active: boolean;
+  attribute_ids: number[];
+  category_ids: number[];
+}
+
+export interface AdminVariantRow {
+  id: number;
+  product_id: number;
+  product_name: string;
+  product_slug: string;
+  category_name: string;
+  variant_group: string;
+  variant_label: string;
+  sku: string | null;
+  image_url: string | null;
+  is_available: boolean;
+  price_override: number | null;
+  sort_order: number;
 }
 
 export interface AdminSizeChart {

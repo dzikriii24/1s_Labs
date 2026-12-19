@@ -23,13 +23,17 @@ export interface SiteSettings {
 
 export interface Category {
   id: number;
+  parent_id?: number | null;
   name: string;
   slug: string;
   description: string | null;
   image_url: string | null;
+  icon?: string | null;
+  layout_type?: string | null;
   seo_title?: string | null;
   seo_description?: string | null;
   product_count: number;
+  subcategories?: Category[];
 }
 
 export interface Brand {
@@ -66,12 +70,20 @@ export interface Club {
 export interface Collection {
   id: number;
   name: string;
+  short_name?: string | null;
   slug: string;
+  collection_type?: string;
   subtitle: string | null;
+  country?: string | null;
+  logo_url?: string | null;
   description: string | null;
   image_url: string | null;
-  filter_type: 'manual' | 'product_type' | 'entity_type' | 'category';
+  filter_type: 'manual' | 'product_type' | 'entity_type' | 'category' | 'brand' | 'collection_type';
   filter_value: string | null;
+  display_style?: 'logo_grid' | 'image_grid' | 'cards' | 'carousel' | 'list';
+  seo_title?: string | null;
+  seo_description?: string | null;
+  is_featured?: boolean;
   product_count: number;
 }
 
@@ -89,14 +101,23 @@ export interface ProductImage {
 
 export interface ProductAttribute {
   id: number;
+  attribute_id?: number | null;
+  attr_key?: string | null;
   attribute_name: string;
   attribute_value: string;
+  unit?: string | null;
+  data_type?: string;
+  show_on_detail?: boolean;
+  show_on_card?: boolean;
 }
 
 export interface ProductVariant {
   id: number;
   variant_group: string;
   variant_label: string;
+  sku?: string | null;
+  image_url?: string | null;
+  attribute_values?: Record<string, string> | null;
   is_available: boolean;
   price_override: number | null;
 }
@@ -136,6 +157,19 @@ export interface ProductSummary {
     entity_type: 'club' | 'national_team';
     logo_url: string | null;
   } | null;
+  collections?: {
+    id: number;
+    name: string;
+    slug: string;
+    collection_type?: string;
+    logo_url?: string | null;
+  }[];
+  card_attributes?: {
+    attr_key: string | null;
+    attribute_name: string;
+    attribute_value: string;
+    unit: string | null;
+  }[];
 }
 
 export interface SizeChart {
@@ -162,12 +196,20 @@ export interface PaginationMeta {
   total_pages: number;
 }
 
+export interface DynamicAttributeFacet {
+  attr_key: string;
+  name: string;
+  data_type: string;
+  unit: string | null;
+  values: { value: string; count: number }[];
+}
+
 export interface CatalogFacets {
   seasons: string[];
   product_types: string[];
   availabilities?: string[];
   price_range: { min: number | null; max: number | null };
-  categories?: { id: number; name: string; slug: string; product_count: number }[];
+  categories?: { id: number; name: string; slug: string; parent_id?: number | null; product_count: number }[];
   brands?: { id: number; name: string; slug: string; product_count: number }[];
   clubs?: {
     id: number;
@@ -178,6 +220,17 @@ export interface CatalogFacets {
     logo_url?: string | null;
     product_count: number;
   }[];
+  collections?: {
+    id: number;
+    name: string;
+    short_name?: string | null;
+    slug: string;
+    collection_type?: string;
+    logo_url?: string | null;
+    display_style?: string;
+    product_count: number;
+  }[];
+  dynamic_attributes?: DynamicAttributeFacet[];
 }
 
 export interface HeroBannerSlide {
@@ -207,7 +260,7 @@ export interface PublicNavItem {
   is_external: boolean;
   open_new_tab: boolean;
   icon: string | null;
-  dropdown_type: 'none' | 'custom' | 'catalog_master' | 'categories' | 'collections' | 'clubs' | 'brands';
+  dropdown_type: string;
   sort_order: number;
   children: PublicNavItem[];
 }
@@ -232,7 +285,7 @@ export interface PublicPageMeta {
 export interface NavigationPayload {
   ok: boolean;
   categories: Pick<Category, 'id' | 'name' | 'slug' | 'product_count'>[];
-  collections: Pick<Collection, 'id' | 'name' | 'slug' | 'subtitle' | 'product_count'>[];
+  collections: Pick<Collection, 'id' | 'name' | 'short_name' | 'slug' | 'collection_type' | 'subtitle' | 'logo_url' | 'image_url' | 'display_style' | 'product_count'>[];
   clubs: Pick<Club, 'id' | 'name' | 'short_name' | 'slug' | 'entity_type' | 'league' | 'logo_url' | 'product_count'>[];
   national_teams: Pick<Club, 'id' | 'name' | 'short_name' | 'slug' | 'entity_type' | 'league' | 'logo_url' | 'product_count'>[];
   brands: Pick<Brand, 'id' | 'name' | 'slug' | 'country' | 'logo_url' | 'product_count'>[];

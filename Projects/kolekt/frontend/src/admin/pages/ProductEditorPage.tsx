@@ -3,9 +3,9 @@ import { Link, useNavigate, useParams } from 'react-router-dom';
 import { ArrowDown, ArrowLeft, ArrowUp, ExternalLink, Plus, Star, Trash2 } from 'lucide-react';
 import { adminApi } from '../api';
 import type {
+  AdminAttributeDefinition,
   AdminBrand,
   AdminCategory,
-  AdminClub,
   AdminCollection,
   AdminMasterOption,
   AdminSizeChart,
@@ -40,13 +40,19 @@ interface ImageFormRow {
 }
 
 interface AttrFormRow {
+  attribute_id?: number | null;
+  attr_key?: string | null;
   attribute_name: string;
   attribute_value: string;
+  unit?: string | null;
+  show_on_detail?: boolean;
+  show_on_card?: boolean;
 }
 
 interface VariantFormRow {
   variant_group: string;
   variant_label: string;
+  sku: string;
   is_available: boolean;
   price_override: string;
 }
@@ -54,8 +60,13 @@ interface VariantFormRow {
 type QuickCreateTarget =
   | { kind: 'category' }
   | { kind: 'brand' }
-  | { kind: 'club' }
-  | { kind: 'master'; group: MasterGroupKey; fieldKey: 'product_type' | 'season' | 'stock_status' | 'condition_status' | 'authenticity_status'; title: string };
+  | { kind: 'collection' }
+  | {
+      kind: 'master';
+      group: MasterGroupKey;
+      fieldKey: 'stock_status' | 'condition_status' | 'authenticity_status';
+      title: string;
+    };
 
 export function ProductEditorPage() {
   const { id } = useParams();
@@ -69,7 +80,6 @@ export function ProductEditorPage() {
 
   const [categories, setCategories] = useState<AdminCategory[]>([]);
   const [brands, setBrands] = useState<AdminBrand[]>([]);
-  const [clubs, setClubs] = useState<AdminClub[]>([]);
   const [collections, setCollections] = useState<AdminCollection[]>([]);
   const [sizeCharts, setSizeCharts] = useState<AdminSizeChart[]>([]);
   const [masters, setMasters] = useState<Record<MasterGroupKey, AdminMasterOption[]>>({
@@ -83,7 +93,15 @@ export function ProductEditorPage() {
     size_preset: [],
   });
 
-  // Inline Quick-Create Master Modal
+  // Category-driven dynamic attributes schema + current values keyed by attr_key
+  const [categorySchema, setCategorySchema] = useState<AdminAttributeDefinition[]>([]);
+  const [schemaLoading, setSchemaLoading] = useState(false);
+  const [dynamicValues, setDynamicValues] = useState<Record<string, string>>({});
+
+  // Extra unlinked custom specifications
+  const [customSpecs, setCustomSpecs] = useState<AttrFormRow[]>([]);
+
+  // Inline Quick-Create Modal
   const [quickCreate, setQuickCreate] = useState<QuickCreateTarget | null>(null);
   const [qcLabel, setQcLabel] = useState('');
   const [qcExtra, setQcExtra] = useState('');
@@ -95,12 +113,7 @@ export function ProductEditorPage() {
     sku: '',
     category_id: '',
     brand_id: '',
-    club_id: '',
     size_chart_id: '',
-    season: '',
-    product_type: '',
-    color: '',
-    material: '',
     short_description: '',
     description: '',
     price: '',
@@ -119,40 +132,72 @@ export function ProductEditorPage() {
 
   const [images, setImages] = useState<ImageFormRow[]>([]);
   const [newImgUrl, setNewImgUrl] = useState('');
-  const [attributes, setAttributes] = useState<AttrFormRow[]>([]);
-  const [variants, setVariants] = useState<VariantFormRow[]>([
-    { variant_group: 'Size', variant_label: 'S', is_available: true, price_override: '' },
-    { variant_group: 'Size', variant_label: 'M', is_available: true, price_override: '' },
-    { variant_group: 'Size', variant_label: 'L', is_available: true, price_override: '' },
-    { variant_group: 'Size', variant_label: 'XL', is_available: true, price_override: '' },
-  ]);
+  const [variants, setVariants] = useState<VariantFormRow[]>([]);
   const [collectionIds, setCollectionIds] = useState<number[]>([]);
+  const [colSearch, setColSearch] = useState('');
 
   useEffect(() => {
     Promise.allSettled([
       adminApi.getCategories(),
       adminApi.getBrands(),
-      adminApi.getClubs(),
       adminApi.getCollections(),
       adminApi.getSizeCharts(),
       adminApi.getMasters(undefined, true),
-    ]).then(([c, b, cl, col, sc, m]) => {
+    ]).then(([c, b, col, sc, m]) => {
       if (c.status === 'fulfilled') {
         setCategories(c.value.categories);
         if (!isEdit && c.value.categories[0]) {
-          setForm((prev) => ({ ...prev, category_id: prev.category_id || String(c.value.categories[0].id) }));
+          setForm((prev) => ({
+            ...prev,
+            category_id: prev.category_id || String(c.value.categories[0].id),
+          }));
         }
       } else {
-        toast('Unable to load Category master data.', 'error');
+        toast('Unable to load Categories.', 'error');
       }
       if (b.status === 'fulfilled') setBrands(b.value.brands);
-      if (cl.status === 'fulfilled') setClubs(cl.value.clubs);
       if (col.status === 'fulfilled') setCollections(col.value.collections);
       if (sc.status === 'fulfilled') setSizeCharts(sc.value.size_charts);
       if (m.status === 'fulfilled') setMasters(m.value.grouped);
     });
   }, [isEdit, toast]);
 
+  // Fetch dynamic category attribute schema whenever selected category changes
+  useEffect(() => {
+    const cid = Number(form.category_id);
+    if (!cid) {
+      setCategorySchema([]);
+      return;
+    }
+    let alive = true;
+    setSchemaLoading(true);
+    adminApi
+      .getCategoryAttributes(cid)
+      .then((res) => {
+        if (!alive) return;
+        setCategorySchema(res.attributes);
+        setDynamicValues((prev) => {
+          const next = { ...prev };
+          for (const def of res.attributes) {
+            if (!(def.attr_key in next) && def.default_value) {
+              next[def.attr_key] = def.default_value;
+            }
+          }
+          return next;
+        });
+      })
+      .catch(() => {
+        if (alive) setCategorySchema([]);
+      })
+      .finally(() => {
+        if (alive) setSchemaLoading(false);
+      });
+    return () => {
+      alive = false;
+    };
+  }, [form.category_id]);
+
+  // Load product when editing
   useEffect(() => {
     if (!isEdit || !id) return;
     setLoading(true);
@@ -166,12 +211,7 @@ export function ProductEditorPage() {
           sku: String(p.sku ?? ''),
           category_id: p.category_id ? String(p.category_id) : '',
           brand_id: p.brand_id ? String(p.brand_id) : '',
-          club_id: p.club_id ? String(p.club_id) : '',
           size_chart_id: p.size_chart_id ? String(p.size_chart_id) : '',
-          season: String(p.season ?? ''),
-          product_type: String(p.product_type ?? ''),
-          color: String(p.color ?? ''),
-          material: String(p.material ?? ''),
           short_description: String(p.short_description ?? ''),
           description: String(p.description ?? ''),
           price: p.price !== null && p.price !== undefined ? String(p.price) : '',
@@ -198,18 +238,44 @@ export function ProductEditorPage() {
             is_primary: Boolean(img.is_primary),
           }))
         );
-        setAttributes(
-          ((p.attributes as Record<string, unknown>[]) ?? []).map((a) => ({
-            attribute_name: String(a.attribute_name ?? ''),
-            attribute_value: String(a.attribute_value ?? ''),
-          }))
-        );
+
+        const rawAttrs = (p.attributes as Record<string, unknown>[]) ?? [];
+        const dynMap: Record<string, string> = {};
+        const extraRows: AttrFormRow[] = [];
+        for (const a of rawAttrs) {
+          const key = a.attr_key ? String(a.attr_key) : '';
+          const val = String(a.attribute_value ?? '');
+          if (key) {
+            dynMap[key] = val;
+          } else {
+            extraRows.push({
+              attribute_name: String(a.attribute_name ?? ''),
+              attribute_value: val,
+              unit: a.unit ? String(a.unit) : null,
+              show_on_detail: a.show_on_detail !== undefined ? Boolean(a.show_on_detail) : true,
+              show_on_card: Boolean(a.show_on_card),
+            });
+          }
+        }
+        // Fallback legacy columns into dynamic map if not present in attributes
+        if (!dynMap.season && p.season) dynMap.season = String(p.season);
+        if (!dynMap.product_type && p.product_type) dynMap.product_type = String(p.product_type);
+        if (!dynMap.color && p.color) dynMap.color = String(p.color);
+        if (!dynMap.material && p.material) dynMap.material = String(p.material);
+
+        setDynamicValues(dynMap);
+        setCustomSpecs(extraRows);
+
         setVariants(
           ((p.variants as Record<string, unknown>[]) ?? []).map((v) => ({
-            variant_group: String(v.variant_group ?? 'Size'),
+            variant_group: String(v.variant_group ?? 'Option'),
             variant_label: String(v.variant_label ?? ''),
+            sku: String(v.sku ?? ''),
             is_available: Boolean(v.is_available),
-            price_override: v.price_override !== null && v.price_override !== undefined ? String(v.price_override) : '',
+            price_override:
+              v.price_override !== null && v.price_override !== undefined
+                ? String(v.price_override)
+                : '',
           }))
         );
         setCollectionIds(((p.collection_ids as number[]) ?? []).map(Number));
@@ -253,6 +319,7 @@ export function ProductEditorPage() {
   };
 
   const handleSave = async (overrideStatus?: 'published' | 'draft' | 'archived') => {
+    const nextStatus = overrideStatus ?? form.status;
     if (!form.name.trim()) {
       toast('Product name is required.', 'error');
       return;
@@ -261,18 +328,52 @@ export function ProductEditorPage() {
       toast('Please select a category.', 'error');
       return;
     }
+
+    // Validate required attributes for selected category only when publishing
+    if (nextStatus === 'published') {
+      for (const def of categorySchema) {
+        if (def.is_required && !(dynamicValues[def.attr_key] || '').trim()) {
+          toast(`"${def.name}" is required by this category before publishing.`, 'error');
+          return;
+        }
+      }
+    }
+
+    const compiledAttrs: AttrFormRow[] = [];
+    for (const def of categorySchema) {
+      const val = (dynamicValues[def.attr_key] || '').trim();
+      if (!val) continue;
+      compiledAttrs.push({
+        attribute_id: def.id,
+        attr_key: def.attr_key,
+        attribute_name: def.name,
+        attribute_value: val,
+        unit: def.unit,
+        show_on_detail: def.show_on_detail,
+        show_on_card: def.show_on_card,
+      });
+    }
+    for (const c of customSpecs) {
+      if (c.attribute_name.trim() && c.attribute_value.trim()) {
+        compiledAttrs.push(c);
+      }
+    }
+
     setSaving(true);
     try {
       const payload = {
         ...form,
-        status: overrideStatus ?? form.status,
+        status: nextStatus,
         category_id: Number(form.category_id),
         brand_id: form.brand_id ? Number(form.brand_id) : null,
-        club_id: form.club_id ? Number(form.club_id) : null,
         size_chart_id: form.size_chart_id ? Number(form.size_chart_id) : null,
         price: form.price !== '' ? Number(form.price) : null,
+        season: dynamicValues.season || null,
+        product_type: dynamicValues.product_type || null,
+        color: dynamicValues.color || null,
+        material: dynamicValues.material || null,
         images,
-        attributes: attributes.filter((a) => a.attribute_name.trim() && a.attribute_value.trim()),
+        attributes: compiledAttrs,
         variants: variants.filter((v) => v.variant_label.trim()),
         collection_ids: collectionIds,
       };
@@ -294,7 +395,7 @@ export function ProductEditorPage() {
 
   const openQuickCreate = (target: QuickCreateTarget) => {
     setQcLabel('');
-    setQcExtra(target.kind === 'club' ? 'club' : '');
+    setQcExtra('');
     setQuickCreate(target);
   };
 
@@ -303,24 +404,39 @@ export function ProductEditorPage() {
     setQcSaving(true);
     try {
       if (quickCreate.kind === 'category') {
-        const res = await adminApi.createCategory({ name: qcLabel.trim(), description: qcExtra.trim() || null, is_active: true, is_featured: true });
+        const res = await adminApi.createCategory({
+          name: qcLabel.trim(),
+          description: qcExtra.trim() || null,
+          is_active: true,
+          is_featured: true,
+        });
         const list = await adminApi.getCategories();
         setCategories(list.categories);
         setField('category_id', String(res.id));
         toast(`Category "${qcLabel.trim()}" added.`);
       } else if (quickCreate.kind === 'brand') {
-        const res = await adminApi.createBrand({ name: qcLabel.trim(), country: qcExtra.trim() || null, is_active: true, is_featured: true });
+        const res = await adminApi.createBrand({
+          name: qcLabel.trim(),
+          country: qcExtra.trim() || null,
+          is_active: true,
+          is_featured: true,
+        });
         const list = await adminApi.getBrands();
         setBrands(list.brands);
         setField('brand_id', String(res.id));
         toast(`Brand "${qcLabel.trim()}" added.`);
-      } else if (quickCreate.kind === 'club') {
-        const etype = qcExtra === 'national_team' ? 'national_team' : 'club';
-        const res = await adminApi.createClub({ name: qcLabel.trim(), short_name: qcLabel.trim(), entity_type: etype, is_active: true, is_featured: true });
-        const list = await adminApi.getClubs();
-        setClubs(list.clubs);
-        setField('club_id', String(res.id));
-        toast(`Added "${qcLabel.trim()}".`);
+      } else if (quickCreate.kind === 'collection') {
+        const res = await adminApi.createCollection({
+          name: qcLabel.trim(),
+          collection_type: qcExtra.trim() || 'curated',
+          filter_type: 'manual',
+          is_active: true,
+          is_featured: true,
+        });
+        const list = await adminApi.getCollections();
+        setCollections(list.collections);
+        setCollectionIds((prev) => [...prev, res.id]);
+        toast(`Collection "${qcLabel.trim()}" added.`);
       } else if (quickCreate.kind === 'master') {
         const res = await adminApi.createMaster({
           group_key: quickCreate.group,
@@ -337,19 +453,23 @@ export function ProductEditorPage() {
       }
       setQuickCreate(null);
     } catch (err) {
-      toast(err instanceof Error ? err.message : 'Failed to create master item.', 'error');
+      toast(err instanceof Error ? err.message : 'Failed to create item.', 'error');
     } finally {
       setQcSaving(false);
     }
   };
 
   const applySizePreset = (csvValues: string) => {
-    const labels = csvValues.split(',').map((s) => s.trim()).filter(Boolean);
+    const labels = csvValues
+      .split(',')
+      .map((s) => s.trim())
+      .filter(Boolean);
     if (labels.length === 0) return;
     setVariants(
       labels.map((lbl) => ({
         variant_group: 'Size',
         variant_label: lbl,
+        sku: '',
         is_available: true,
         price_override: '',
       }))
@@ -357,10 +477,9 @@ export function ProductEditorPage() {
     toast(`Applied preset: ${labels.join(' / ')}`);
   };
 
-  /** Renders a master Select with an optional fallback value (if a legacy record has a non-master value) + quick "+ New" button */
   const renderMasterSelect = (
     label: string,
-    fieldKey: 'product_type' | 'season' | 'stock_status' | 'condition_status' | 'authenticity_status',
+    fieldKey: 'stock_status' | 'condition_status' | 'authenticity_status',
     group: MasterGroupKey,
     placeholder: string
   ) => {
@@ -391,33 +510,170 @@ export function ProductEditorPage() {
     );
   };
 
+  const renderDynamicInput = (def: AdminAttributeDefinition) => {
+    const val = dynamicValues[def.attr_key] ?? '';
+    const setDyn = (next: string) =>
+      setDynamicValues((prev) => ({ ...prev, [def.attr_key]: next }));
+
+    if (def.data_type === 'boolean') {
+      return (
+        <ToggleSwitch
+          checked={val === 'Yes' || val === 'true' || val === '1'}
+          onChange={(checked) => setDyn(checked ? 'Yes' : 'No')}
+          label={def.name}
+          description={def.description || undefined}
+        />
+      );
+    }
+
+    if (def.data_type === 'select') {
+      const hasCustom = Boolean(val) && !def.options.includes(val);
+      return (
+        <SelectInput value={val} onChange={(e) => setDyn(e.target.value)}>
+          <option value="">Select {def.name.toLowerCase()}...</option>
+          {hasCustom && <option value={val}>{val} (Custom)</option>}
+          {def.options.map((opt) => (
+            <option key={opt} value={opt}>{opt}</option>
+          ))}
+        </SelectInput>
+      );
+    }
+
+    if (def.data_type === 'multiselect') {
+      const selected = val
+        .split(',')
+        .map((s) => s.trim())
+        .filter(Boolean);
+      return (
+        <div className="flex flex-wrap gap-1.5 rounded-lg border border-[#EAEAEA] bg-[#FAFAFA] p-2">
+          {def.options.map((opt) => {
+            const active = selected.includes(opt);
+            return (
+              <button
+                key={opt}
+                type="button"
+                onClick={() => {
+                  const next = active
+                    ? selected.filter((x) => x !== opt)
+                    : [...selected, opt];
+                  setDyn(next.join(', '));
+                }}
+                className={`rounded-md px-2.5 py-1 text-xs font-medium transition-colors ${
+                  active
+                    ? 'bg-[#171717] text-white'
+                    : 'border border-[#EAEAEA] bg-white text-[#525252] hover:border-[#171717]'
+                }`}
+              >
+                {opt}
+              </button>
+            );
+          })}
+          {def.options.length === 0 && (
+            <TextInput
+              value={val}
+              onChange={(e) => setDyn(e.target.value)}
+              placeholder="Comma-separated values..."
+            />
+          )}
+        </div>
+      );
+    }
+
+    if (def.data_type === 'color') {
+      const safeHex = /^#[0-9a-fA-F]{6}$/.test(val) ? val : '#171717';
+      return (
+        <div className="flex items-center gap-2">
+          <input
+            type="color"
+            value={safeHex}
+            onChange={(e) => setDyn(e.target.value.toUpperCase())}
+            className="h-9 w-10 shrink-0 cursor-pointer rounded-lg border border-[#EAEAEA] bg-white p-0.5"
+          />
+          <TextInput
+            value={val}
+            onChange={(e) => setDyn(e.target.value)}
+            placeholder="Color name or #HEX"
+          />
+        </div>
+      );
+    }
+
+    if (def.data_type === 'measurement') {
+      return (
+        <div className="flex items-center gap-2">
+          <TextInput
+            value={val}
+            onChange={(e) => setDyn(e.target.value)}
+            placeholder={def.description || `Enter ${def.name.toLowerCase()}...`}
+          />
+          {def.unit && (
+            <span className="shrink-0 rounded-lg border border-[#EAEAEA] bg-[#F8F8F8] px-2.5 py-2 text-xs font-medium text-[#525252]">
+              {def.unit}
+            </span>
+          )}
+        </div>
+      );
+    }
+
+    const htmlType =
+      def.data_type === 'number' || def.data_type === 'decimal'
+        ? 'number'
+        : def.data_type === 'date'
+          ? 'date'
+          : def.data_type === 'url'
+            ? 'url'
+            : 'text';
+
+    return (
+      <TextInput
+        type={htmlType}
+        step={def.data_type === 'decimal' ? 'any' : undefined}
+        value={val}
+        onChange={(e) => setDyn(e.target.value)}
+        placeholder={def.description || `Enter ${def.name.toLowerCase()}...`}
+      />
+    );
+  };
+
   if (loading) return <AdminLoading label="Loading product..." />;
 
   const manualCollections = collections.filter((c) => c.filter_type === 'manual');
-  const currencyOpts = masters.currency.length > 0
-    ? masters.currency
-    : [
-        { id: -1, group_key: 'currency' as const, label: 'IDR', value: 'IDR', sort_order: 1, is_active: true },
-        { id: -2, group_key: 'currency' as const, label: 'USD', value: 'USD', sort_order: 2, is_active: true },
-        { id: -3, group_key: 'currency' as const, label: 'EUR', value: 'EUR', sort_order: 3, is_active: true },
-      ];
+  const filteredCollections = manualCollections.filter((col) =>
+    colSearch.trim()
+      ? col.name.toLowerCase().includes(colSearch.trim().toLowerCase()) ||
+        (col.collection_type || '').toLowerCase().includes(colSearch.trim().toLowerCase())
+      : true
+  );
+  const currencyOpts =
+    masters.currency.length > 0
+      ? masters.currency
+      : [
+          { id: -1, group_key: 'currency' as const, label: 'IDR', value: 'IDR', sort_order: 1, is_active: true },
+          { id: -2, group_key: 'currency' as const, label: 'USD', value: 'USD', sort_order: 2, is_active: true },
+          { id: -3, group_key: 'currency' as const, label: 'EUR', value: 'EUR', sort_order: 3, is_active: true },
+        ];
 
   return (
     <div>
       <AdminPageHeader
         title={isEdit ? form.name || 'Edit Product' : 'Add Product'}
-        description="Every category, brand, club, kit type, season, status, and variant preset is backed by Master Data."
+        description="Universal product editor — adapts dynamically to the selected category's configured attributes, variants, and collections."
         actions={
           <>
             <Link to="/admin/products" className={btnSecondary}>
               <ArrowLeft className="h-3.5 w-3.5" />
               Back
             </Link>
-            <Link to="/admin/masters" className={btnSecondary}>
-              Manage Master Data
+            <Link to="/admin/attributes" className={btnSecondary}>
+              Attribute Templates
             </Link>
             {isEdit && form.slug && (
-              <a href={`/product/${form.slug}?preview=1`} target="_blank" rel="noopener noreferrer" className={btnSecondary}>
+              <a
+                href={`/product/${form.slug}?preview=1`}
+                target="_blank"
+                rel="noopener noreferrer"
+                className={btnSecondary}
+              >
                 <ExternalLink className="h-3.5 w-3.5" />
                 Preview
               </a>
@@ -436,29 +692,50 @@ export function ProductEditorPage() {
       <div className="grid grid-cols-1 gap-6 lg:grid-cols-12">
         {/* Main Column */}
         <div className="space-y-6 lg:col-span-8">
-          <SectionCard title="Basic Information">
+          <SectionCard title="General Product Information">
             <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
               <FormField label="Product Name" required className="sm:col-span-2">
-                <TextInput value={form.name} onChange={(e) => setField('name', e.target.value)} placeholder="e.g. Manchester United Home Jersey 2024/25" />
+                <TextInput
+                  value={form.name}
+                  onChange={(e) => setField('name', e.target.value)}
+                  placeholder="Enter product name"
+                />
               </FormField>
               <FormField label="Slug" hint="Leave blank to auto-generate from name.">
-                <TextInput value={form.slug} onChange={(e) => setField('slug', e.target.value)} placeholder="manchester-united-home-2024-25" />
+                <TextInput
+                  value={form.slug}
+                  onChange={(e) => setField('slug', e.target.value)}
+                  placeholder="auto-generated-slug"
+                />
               </FormField>
-              <FormField label="SKU / Product Code (optional)">
-                <TextInput value={form.sku} onChange={(e) => setField('sku', e.target.value)} placeholder="e.g. IU1397" />
+              <FormField label="SKU (optional)">
+                <TextInput
+                  value={form.sku}
+                  onChange={(e) => setField('sku', e.target.value)}
+                  placeholder="e.g. SKU-1024"
+                />
               </FormField>
               <FormField label="Short Description" className="sm:col-span-2">
-                <TextInput value={form.short_description} onChange={(e) => setField('short_description', e.target.value)} placeholder="Concise summary for SEO/snippets" />
+                <TextInput
+                  value={form.short_description}
+                  onChange={(e) => setField('short_description', e.target.value)}
+                  placeholder="Concise summary for snippets and previews"
+                />
               </FormField>
               <FormField label="Full Description" className="sm:col-span-2">
-                <TextArea rows={4} value={form.description} onChange={(e) => setField('description', e.target.value)} placeholder="Detailed product narrative..." />
+                <TextArea
+                  rows={4}
+                  value={form.description}
+                  onChange={(e) => setField('description', e.target.value)}
+                  placeholder="Detailed product description..."
+                />
               </FormField>
             </div>
           </SectionCard>
 
           <SectionCard
-            title="Product Images"
-            description="Upload images from Media Library or add authorized external URLs (e.g. official CDNs or supplied Pinterest URLs with attribution)."
+            title="Product Gallery"
+            description="Upload from Media Library or add image URLs with alt text and optional source attribution."
             actions={
               <button type="button" onClick={() => setPickerOpen(true)} className={btnSecondary}>
                 <Plus className="h-3.5 w-3.5" />
@@ -491,59 +768,67 @@ export function ProductEditorPage() {
             ) : (
               <div className="space-y-3">
                 {images.map((img, idx) => (
-                  <div key={idx} className="grid grid-cols-1 gap-3 rounded-xl border border-[#EAEAEA] bg-[#FAFAFA] p-3 sm:grid-cols-12">
+                  <div
+                    key={idx}
+                    className="grid grid-cols-1 gap-3 rounded-xl border border-[#EAEAEA] bg-[#FAFAFA] p-3 sm:grid-cols-12"
+                  >
                     <div className="flex items-center gap-2 sm:col-span-2">
-                      <img src={img.image_url} alt={img.alt_text} className="h-16 w-14 rounded-lg border border-[#EAEAEA] bg-white object-cover" />
+                      <img
+                        src={img.image_url}
+                        alt={img.alt_text}
+                        className="h-16 w-14 rounded-lg border border-[#EAEAEA] bg-white object-cover"
+                      />
                       <div className="flex flex-col gap-1">
-                        <button type="button" onClick={() => moveImage(idx, idx - 1)} disabled={idx === 0} className="rounded p-1 hover:bg-white disabled:opacity-30">
+                        <button
+                          type="button"
+                          onClick={() => moveImage(idx, idx - 1)}
+                          disabled={idx === 0}
+                          className="rounded p-1 hover:bg-white disabled:opacity-30"
+                        >
                           <ArrowUp className="h-3 w-3" />
                         </button>
-                        <button type="button" onClick={() => moveImage(idx, idx + 1)} disabled={idx === images.length - 1} className="rounded p-1 hover:bg-white disabled:opacity-30">
+                        <button
+                          type="button"
+                          onClick={() => moveImage(idx, idx + 1)}
+                          disabled={idx === images.length - 1}
+                          className="rounded p-1 hover:bg-white disabled:opacity-30"
+                        >
                           <ArrowDown className="h-3 w-3" />
                         </button>
                       </div>
                     </div>
-
                     <div className="grid grid-cols-1 gap-2 sm:col-span-8 sm:grid-cols-2">
                       <TextInput
                         value={img.alt_text}
-                        onChange={(e) => setImages((p) => p.map((r, i) => (i === idx ? { ...r, alt_text: e.target.value } : r)))}
-                        placeholder="Alt text"
-                      />
-                      <SelectInput
-                        value={img.permission_status}
                         onChange={(e) =>
-                          setImages((p) =>
-                            p.map((r, i) => (i === idx ? { ...r, permission_status: e.target.value as ImageFormRow['permission_status'] } : r))
-                          )
+                          setImages((p) => p.map((r, i) => (i === idx ? { ...r, alt_text: e.target.value } : r)))
                         }
-                      >
-                        <option value="official">Official</option>
-                        <option value="authorized">Authorized</option>
-                        <option value="licensed">Licensed</option>
-                        <option value="creative_commons">Creative Commons</option>
-                        <option value="pending">Pending</option>
-                        <option value="unverified">Unverified</option>
-                      </SelectInput>
-                      <TextInput
-                        value={img.source_url}
-                        onChange={(e) => setImages((p) => p.map((r, i) => (i === idx ? { ...r, source_url: e.target.value } : r)))}
-                        placeholder="Source URL (optional)"
+                        placeholder="Alt text"
                       />
                       <TextInput
                         value={img.attribution}
-                        onChange={(e) => setImages((p) => p.map((r, i) => (i === idx ? { ...r, attribution: e.target.value } : r)))}
+                        onChange={(e) =>
+                          setImages((p) => p.map((r, i) => (i === idx ? { ...r, attribution: e.target.value } : r)))
+                        }
                         placeholder="Attribution (optional)"
                       />
+                      <TextInput
+                        value={img.image_url}
+                        onChange={(e) =>
+                          setImages((p) => p.map((r, i) => (i === idx ? { ...r, image_url: e.target.value } : r)))
+                        }
+                        placeholder="Image URL"
+                        className="sm:col-span-2"
+                      />
                     </div>
-
-                    <div className="flex items-start justify-end gap-1.5 sm:col-span-2">
+                    <div className="flex items-center justify-end gap-1.5 sm:col-span-2">
                       <button
                         type="button"
                         onClick={() => setPrimaryImage(idx)}
-                        title="Set primary image"
-                        className={`inline-flex items-center gap-1 rounded-lg border px-2 py-1.5 text-[11px] font-medium ${
-                          img.is_primary ? 'border-[#171717] bg-[#171717] text-white' : 'border-[#EAEAEA] bg-white text-[#525252]'
+                        className={`inline-flex items-center gap-1 rounded-lg px-2 py-1 text-[11px] font-medium ${
+                          img.is_primary
+                            ? 'bg-[#171717] text-white'
+                            : 'border border-[#EAEAEA] bg-white text-[#525252]'
                         }`}
                       >
                         <Star className="h-3 w-3" />
@@ -563,75 +848,126 @@ export function ProductEditorPage() {
             )}
           </SectionCard>
 
+          {/* Dynamic Category Attribute Schema Panel */}
           <SectionCard
-            title="Dynamic Attributes & Specifications"
-            description="Select attribute names from Master Data templates or enter custom specifications."
+            title="Category Attributes"
+            description="Automatically adapts to the attribute groups assigned to the selected category."
             actions={
-              <button
-                type="button"
-                onClick={() => setAttributes((p) => [...p, { attribute_name: '', attribute_value: '' }])}
-                className={btnSecondary}
-              >
-                <Plus className="h-3.5 w-3.5" />
-                Add Attribute
-              </button>
+              <Link to="/admin/attributes" className={btnSecondary}>
+                Configure Attributes
+              </Link>
             }
           >
-            <datalist id="kolekt-master-attr-keys">
-              {masters.attribute_key.map((opt) => (
-                <option key={opt.id} value={opt.value} />
-              ))}
-            </datalist>
-
-            {masters.attribute_key.length > 0 && (
-              <div className="mb-3 flex flex-wrap items-center gap-1.5">
-                <span className="text-[11px] text-[#737373]">Quick add:</span>
-                {masters.attribute_key.slice(0, 6).map((opt) => (
-                  <button
-                    key={opt.id}
-                    type="button"
-                    onClick={() => setAttributes((p) => [...p, { attribute_name: opt.value, attribute_value: '' }])}
-                    className="rounded-md border border-[#EAEAEA] bg-[#F8F8F8] px-2 py-0.5 text-[11px] font-medium text-[#525252] hover:border-[#171717] hover:text-[#171717]"
+            {schemaLoading ? (
+              <p className="text-xs text-[#737373]">Loading attributes for selected category...</p>
+            ) : categorySchema.length === 0 ? (
+              <p className="text-xs text-[#737373]">
+                No category-specific attribute group assigned to this category. You can assign attribute groups in{' '}
+                <Link to="/admin/attributes" className="font-medium text-[#171717] underline">
+                  Attributes &amp; Groups
+                </Link>{' '}
+                or add custom specifications below.
+              </p>
+            ) : (
+              <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
+                {categorySchema.map((def) => (
+                  <div
+                    key={def.id}
+                    className={
+                      def.data_type === 'multiselect' || def.data_type === 'boolean'
+                        ? 'sm:col-span-2'
+                        : ''
+                    }
                   >
-                    + {opt.label}
-                  </button>
+                    {def.data_type === 'boolean' ? (
+                      <div className="rounded-lg border border-[#EAEAEA] bg-[#FAFAFA] p-3">
+                        {renderDynamicInput(def)}
+                      </div>
+                    ) : (
+                      <FormField
+                        label={`${def.name}${def.unit ? ` (${def.unit})` : ''}`}
+                        required={def.is_required}
+                        hint={def.group_name ? `Group: ${def.group_name}` : undefined}
+                      >
+                        {renderDynamicInput(def)}
+                      </FormField>
+                    )}
+                  </div>
                 ))}
               </div>
             )}
 
-            <div className="space-y-2">
-              {attributes.length === 0 ? (
-                <p className="text-xs text-[#737373]">No custom attributes yet.</p>
-              ) : (
-                attributes.map((a, idx) => (
-                  <div key={idx} className="flex items-center gap-2">
-                    <TextInput
-                      list="kolekt-master-attr-keys"
-                      value={a.attribute_name}
-                      onChange={(e) => setAttributes((p) => p.map((r, i) => (i === idx ? { ...r, attribute_name: e.target.value } : r)))}
-                      placeholder="Name (e.g. Fabric Technology)"
-                    />
-                    <TextInput
-                      value={a.attribute_value}
-                      onChange={(e) => setAttributes((p) => p.map((r, i) => (i === idx ? { ...r, attribute_value: e.target.value } : r)))}
-                      placeholder="Value (e.g. AEROREADY)"
-                    />
-                    <button type="button" onClick={() => setAttributes((p) => p.filter((_, i) => i !== idx))} className={`${btnDanger} p-2`}>
-                      <Trash2 className="h-3.5 w-3.5" />
-                    </button>
-                  </div>
-                ))
-              )}
+            {/* Additional Custom Specs */}
+            <div className="mt-6 border-t border-[#EAEAEA] pt-5">
+              <div className="mb-3 flex items-center justify-between">
+                <div>
+                  <h4 className="text-xs font-semibold text-[#171717]">Additional Custom Specifications</h4>
+                  <p className="text-[11px] text-[#737373]">Optional one-off key/value specs shown on Product Detail.</p>
+                </div>
+                <button
+                  type="button"
+                  onClick={() =>
+                    setCustomSpecs((p) => [
+                      ...p,
+                      { attribute_name: '', attribute_value: '', show_on_detail: true, show_on_card: false },
+                    ])
+                  }
+                  className={btnSecondary}
+                >
+                  <Plus className="h-3.5 w-3.5" />
+                  Add Spec Row
+                </button>
+              </div>
+              <div className="space-y-2">
+                {customSpecs.length === 0 ? (
+                  <p className="text-xs text-[#A3A3A3]">No additional custom spec rows.</p>
+                ) : (
+                  customSpecs.map((a, idx) => (
+                    <div key={idx} className="flex items-center gap-2">
+                      <TextInput
+                        value={a.attribute_name}
+                        onChange={(e) =>
+                          setCustomSpecs((p) =>
+                            p.map((r, i) => (i === idx ? { ...r, attribute_name: e.target.value } : r))
+                          )
+                        }
+                        placeholder="Specification name (e.g. Warranty)"
+                      />
+                      <TextInput
+                        value={a.attribute_value}
+                        onChange={(e) =>
+                          setCustomSpecs((p) =>
+                            p.map((r, i) => (i === idx ? { ...r, attribute_value: e.target.value } : r))
+                          )
+                        }
+                        placeholder="Value (e.g. 2 Years Official)"
+                      />
+                      <button
+                        type="button"
+                        onClick={() => setCustomSpecs((p) => p.filter((_, i) => i !== idx))}
+                        className={`${btnDanger} p-2`}
+                      >
+                        <Trash2 className="h-3.5 w-3.5" />
+                      </button>
+                    </div>
+                  ))
+                )}
+              </div>
             </div>
           </SectionCard>
 
           <SectionCard
-            title="Variants & Sizes"
-            description="Apply a Size Preset from Master Data or add custom sizes, volumes, or editions."
+            title="Product Variants & Options"
+            description="Configure sellable options such as Size, Volume, Storage, Color, or Edition with optional SKU and price overrides."
             actions={
               <button
                 type="button"
-                onClick={() => setVariants((p) => [...p, { variant_group: 'Size', variant_label: '', is_available: true, price_override: '' }])}
+                onClick={() =>
+                  setVariants((p) => [
+                    ...p,
+                    { variant_group: 'Option', variant_label: '', sku: '', is_available: true, price_override: '' },
+                  ])
+                }
                 className={btnSecondary}
               >
                 <Plus className="h-3.5 w-3.5" />
@@ -641,7 +977,7 @@ export function ProductEditorPage() {
           >
             {masters.size_preset.length > 0 && (
               <div className="mb-3 flex flex-wrap items-center gap-1.5">
-                <span className="text-[11px] text-[#737373]">Apply Master Preset:</span>
+                <span className="text-[11px] text-[#737373]">Quick presets:</span>
                 {masters.size_preset.map((p) => (
                   <button
                     key={p.id}
@@ -656,61 +992,108 @@ export function ProductEditorPage() {
             )}
 
             <div className="space-y-2">
-              {variants.map((v, idx) => (
-                <div key={idx} className="grid grid-cols-12 items-center gap-2">
-                  <TextInput
-                    value={v.variant_group}
-                    onChange={(e) => setVariants((p) => p.map((r, i) => (i === idx ? { ...r, variant_group: e.target.value } : r)))}
-                    placeholder="Group"
-                    className="col-span-3"
-                  />
-                  <TextInput
-                    value={v.variant_label}
-                    onChange={(e) => setVariants((p) => p.map((r, i) => (i === idx ? { ...r, variant_label: e.target.value } : r)))}
-                    placeholder="Label (M, 100ml)"
-                    className="col-span-3"
-                  />
-                  <TextInput
-                    type="number"
-                    value={v.price_override}
-                    onChange={(e) => setVariants((p) => p.map((r, i) => (i === idx ? { ...r, price_override: e.target.value } : r)))}
-                    placeholder="Price override"
-                    className="col-span-3"
-                  />
-                  <label className="col-span-2 flex items-center gap-1.5 text-[11px] text-[#525252]">
-                    <input
-                      type="checkbox"
-                      checked={v.is_available}
-                      onChange={(e) => setVariants((p) => p.map((r, i) => (i === idx ? { ...r, is_available: e.target.checked } : r)))}
+              {variants.length === 0 ? (
+                <p className="text-xs text-[#737373]">
+                  No variants configured (product will use main price &amp; availability).
+                </p>
+              ) : (
+                variants.map((v, idx) => (
+                  <div key={idx} className="grid grid-cols-12 items-center gap-2">
+                    <TextInput
+                      value={v.variant_group}
+                      onChange={(e) =>
+                        setVariants((p) =>
+                          p.map((r, i) => (i === idx ? { ...r, variant_group: e.target.value } : r))
+                        )
+                      }
+                      placeholder="Group (Size, Volume...)"
+                      className="col-span-3"
                     />
-                    In stock
-                  </label>
-                  <button type="button" onClick={() => setVariants((p) => p.filter((_, i) => i !== idx))} className={`${btnDanger} col-span-1 p-2`}>
-                    <Trash2 className="h-3.5 w-3.5" />
-                  </button>
-                </div>
-              ))}
+                    <TextInput
+                      value={v.variant_label}
+                      onChange={(e) =>
+                        setVariants((p) =>
+                          p.map((r, i) => (i === idx ? { ...r, variant_label: e.target.value } : r))
+                        )
+                      }
+                      placeholder="Value (M, 100 ml, 256 GB)"
+                      className="col-span-3"
+                    />
+                    <TextInput
+                      value={v.sku}
+                      onChange={(e) =>
+                        setVariants((p) =>
+                          p.map((r, i) => (i === idx ? { ...r, sku: e.target.value } : r))
+                        )
+                      }
+                      placeholder="SKU"
+                      className="col-span-2"
+                    />
+                    <TextInput
+                      type="number"
+                      value={v.price_override}
+                      onChange={(e) =>
+                        setVariants((p) =>
+                          p.map((r, i) => (i === idx ? { ...r, price_override: e.target.value } : r))
+                        )
+                      }
+                      placeholder="Price override"
+                      className="col-span-2"
+                    />
+                    <label className="col-span-1 flex items-center justify-center text-[11px] text-[#525252]" title="In Stock">
+                      <input
+                        type="checkbox"
+                        checked={v.is_available}
+                        onChange={(e) =>
+                          setVariants((p) =>
+                            p.map((r, i) => (i === idx ? { ...r, is_available: e.target.checked } : r))
+                          )
+                        }
+                      />
+                    </label>
+                    <button
+                      type="button"
+                      onClick={() => setVariants((p) => p.filter((_, i) => i !== idx))}
+                      className={`${btnDanger} col-span-1 p-2`}
+                    >
+                      <Trash2 className="h-3.5 w-3.5" />
+                    </button>
+                  </div>
+                ))
+              )}
             </div>
           </SectionCard>
 
           <SectionCard title="SEO Metadata">
             <div className="space-y-4">
               <FormField label="SEO Title">
-                <TextInput value={form.seo_title} onChange={(e) => setField('seo_title', e.target.value)} placeholder="Defaults to product name" />
+                <TextInput
+                  value={form.seo_title}
+                  onChange={(e) => setField('seo_title', e.target.value)}
+                  placeholder="Defaults to product name"
+                />
               </FormField>
               <FormField label="SEO Description">
-                <TextArea rows={2} value={form.seo_description} onChange={(e) => setField('seo_description', e.target.value)} placeholder="Defaults to product description" />
+                <TextArea
+                  rows={2}
+                  value={form.seo_description}
+                  onChange={(e) => setField('seo_description', e.target.value)}
+                  placeholder="Defaults to product description"
+                />
               </FormField>
             </div>
           </SectionCard>
         </div>
 
-        {/* Side Column — All Connected to Master Data */}
+        {/* Side Column */}
         <div className="space-y-6 lg:col-span-4">
-          <SectionCard title="Status & Master Organization">
+          <SectionCard title="Organization & Visibility">
             <div className="space-y-4">
               <FormField label="Publication Status">
-                <SelectInput value={form.status} onChange={(e) => setField('status', e.target.value as 'published' | 'draft' | 'archived')}>
+                <SelectInput
+                  value={form.status}
+                  onChange={(e) => setField('status', e.target.value as 'published' | 'draft' | 'archived')}
+                >
                   <option value="published">Published (Live)</option>
                   <option value="draft">Draft (Hidden)</option>
                   <option value="archived">Archived</option>
@@ -719,12 +1102,12 @@ export function ProductEditorPage() {
 
               <ToggleSwitch
                 label="Featured Product"
-                description="Show in Homepage Featured section."
+                description="Show in Homepage Featured sections."
                 checked={form.is_featured}
                 onChange={(v) => setField('is_featured', v)}
               />
 
-              {/* Category Master */}
+              {/* Category */}
               <div>
                 <div className="mb-1.5 flex items-center justify-between">
                   <label className="block text-xs font-medium text-[#171717]">
@@ -734,7 +1117,11 @@ export function ProductEditorPage() {
                     <Link to="/admin/categories" className="text-[11px] text-[#737373] hover:text-[#171717] hover:underline">
                       Manage
                     </Link>
-                    <button type="button" onClick={() => openQuickCreate({ kind: 'category' })} className="text-[11px] font-medium text-[#171717] hover:underline">
+                    <button
+                      type="button"
+                      onClick={() => openQuickCreate({ kind: 'category' })}
+                      className="text-[11px] font-medium text-[#171717] hover:underline"
+                    >
                       + New
                     </button>
                   </div>
@@ -743,21 +1130,27 @@ export function ProductEditorPage() {
                   <option value="">Select category...</option>
                   {categories.map((c) => (
                     <option key={c.id} value={c.id}>
-                      {c.name}{!c.is_active ? ' (Disabled)' : ''}
+                      {c.parent_id ? '↳ ' : ''}
+                      {c.name}
+                      {!c.is_active ? ' (Disabled)' : ''}
                     </option>
                   ))}
                 </SelectInput>
               </div>
 
-              {/* Brand Master */}
+              {/* Brand */}
               <div>
                 <div className="mb-1.5 flex items-center justify-between">
-                  <label className="block text-xs font-medium text-[#171717]">Brand / Manufacturer</label>
+                  <label className="block text-xs font-medium text-[#171717]">Brand / Maker</label>
                   <div className="flex items-center gap-2">
                     <Link to="/admin/brands" className="text-[11px] text-[#737373] hover:text-[#171717] hover:underline">
                       Manage
                     </Link>
-                    <button type="button" onClick={() => openQuickCreate({ kind: 'brand' })} className="text-[11px] font-medium text-[#171717] hover:underline">
+                    <button
+                      type="button"
+                      onClick={() => openQuickCreate({ kind: 'brand' })}
+                      className="text-[11px] font-medium text-[#171717] hover:underline"
+                    >
                       + New
                     </button>
                   </div>
@@ -770,74 +1163,84 @@ export function ProductEditorPage() {
                 </SelectInput>
               </div>
 
-              {/* Club Master */}
+              {/* Universal Collections Multi-Select */}
               <div>
                 <div className="mb-1.5 flex items-center justify-between">
-                  <label className="block text-xs font-medium text-[#171717]">Club / National Team</label>
+                  <label className="block text-xs font-medium text-[#171717]">
+                    Collections ({collectionIds.length})
+                  </label>
                   <div className="flex items-center gap-2">
-                    <Link to="/admin/clubs" className="text-[11px] text-[#737373] hover:text-[#171717] hover:underline">
+                    <Link to="/admin/collections" className="text-[11px] text-[#737373] hover:text-[#171717] hover:underline">
                       Manage
                     </Link>
-                    <button type="button" onClick={() => openQuickCreate({ kind: 'club' })} className="text-[11px] font-medium text-[#171717] hover:underline">
+                    <button
+                      type="button"
+                      onClick={() => openQuickCreate({ kind: 'collection' })}
+                      className="text-[11px] font-medium text-[#171717] hover:underline"
+                    >
                       + New
                     </button>
                   </div>
                 </div>
-                <SelectInput value={form.club_id} onChange={(e) => setField('club_id', e.target.value)}>
-                  <option value="">None</option>
-                  {clubs.map((c) => (
-                    <option key={c.id} value={c.id}>
-                      {c.name} ({c.entity_type === 'national_team' ? 'National' : 'Club'})
-                    </option>
+                <TextInput
+                  value={colSearch}
+                  onChange={(e) => setColSearch(e.target.value)}
+                  placeholder="Filter collections..."
+                  className="mb-2"
+                />
+                <div className="max-h-44 space-y-1.5 overflow-y-auto rounded-lg border border-[#EAEAEA] bg-[#FAFAFA] p-2.5">
+                  {filteredCollections.map((col) => (
+                    <label key={col.id} className="flex items-center gap-2 text-xs text-[#171717]">
+                      <input
+                        type="checkbox"
+                        checked={collectionIds.includes(col.id)}
+                        onChange={(e) =>
+                          setCollectionIds((prev) =>
+                            e.target.checked ? [...prev, col.id] : prev.filter((x) => x !== col.id)
+                          )
+                        }
+                      />
+                      <span className="truncate">{col.name}</span>
+                      <span className="ml-auto shrink-0 text-[10px] capitalize text-[#737373]">
+                        {(col.collection_type || 'curated').replace(/_/g, ' ')}
+                      </span>
+                    </label>
                   ))}
-                </SelectInput>
+                  {filteredCollections.length === 0 && (
+                    <p className="text-[11px] text-[#737373]">No matching collections.</p>
+                  )}
+                </div>
               </div>
 
-              {/* Size Chart Master */}
+              {/* Size / Specification Guide Override */}
               <div>
                 <div className="mb-1.5 flex items-center justify-between">
-                  <label className="block text-xs font-medium text-[#171717]">Size Chart Override</label>
+                  <label className="block text-xs font-medium text-[#171717]">Size / Fit Guide (optional)</label>
                   <Link to="/admin/size-charts" className="text-[11px] text-[#737373] hover:text-[#171717] hover:underline">
                     Manage
                   </Link>
                 </div>
                 <SelectInput value={form.size_chart_id} onChange={(e) => setField('size_chart_id', e.target.value)}>
-                  <option value="">Inherit (Brand → Category → Default)</option>
+                  <option value="">Inherit (Brand → Category → None)</option>
                   {sizeCharts.map((sc) => (
                     <option key={sc.id} value={sc.id}>{sc.name}</option>
                   ))}
                 </SelectInput>
               </div>
-
-              {manualCollections.length > 0 && (
-                <div>
-                  <label className="mb-1.5 block text-xs font-medium text-[#171717]">Manual Collections</label>
-                  <div className="space-y-1.5">
-                    {manualCollections.map((col) => (
-                      <label key={col.id} className="flex items-center gap-2 text-xs text-[#525252]">
-                        <input
-                          type="checkbox"
-                          checked={collectionIds.includes(col.id)}
-                          onChange={(e) =>
-                            setCollectionIds((prev) =>
-                              e.target.checked ? [...prev, col.id] : prev.filter((x) => x !== col.id)
-                            )
-                          }
-                        />
-                        {col.name}
-                      </label>
-                    ))}
-                  </div>
-                </div>
-              )}
             </div>
           </SectionCard>
 
-          <SectionCard title="Pricing & Master Status">
+          <SectionCard title="Pricing & Stock Status">
             <div className="space-y-4">
               <div className="grid grid-cols-3 gap-2">
-                <FormField label="Price" className="col-span-2">
-                  <TextInput type="number" min={0} value={form.price} onChange={(e) => setField('price', e.target.value)} placeholder="1299000" />
+                <FormField label="Price (optional)" className="col-span-2">
+                  <TextInput
+                    type="number"
+                    min={0}
+                    value={form.price}
+                    onChange={(e) => setField('price', e.target.value)}
+                    placeholder="Optional"
+                  />
                 </FormField>
                 <FormField label="Currency">
                   <SelectInput value={form.currency} onChange={(e) => setField('currency', e.target.value)}>
@@ -853,27 +1256,30 @@ export function ProductEditorPage() {
               {renderMasterSelect('Authenticity Status', 'authenticity_status', 'authenticity_status', 'Select authenticity...')}
 
               <FormField label="Badge (optional)">
-                <TextInput value={form.badge} onChange={(e) => setField('badge', e.target.value)} placeholder="Optional badge label" />
+                <TextInput
+                  value={form.badge}
+                  onChange={(e) => setField('badge', e.target.value)}
+                  placeholder="Optional label (e.g. New, Limited)"
+                />
               </FormField>
             </div>
           </SectionCard>
 
-          <SectionCard title="Kit / Master Specs">
+          <SectionCard title="Links & Inquiries">
             <div className="space-y-4">
-              {renderMasterSelect('Product / Kit Type', 'product_type', 'product_type', 'Select product type...')}
-              {renderMasterSelect('Season / Era', 'season', 'season', 'Select season...')}
-
-              <FormField label="Colorway">
-                <TextInput value={form.color} onChange={(e) => setField('color', e.target.value)} placeholder="Red / White" />
+              <FormField label="External Purchase URL (optional)">
+                <TextInput
+                  value={form.external_url}
+                  onChange={(e) => setField('external_url', e.target.value)}
+                  placeholder="https://..."
+                />
               </FormField>
-              <FormField label="Material">
-                <TextInput value={form.material} onChange={(e) => setField('material', e.target.value)} placeholder="100% Recycled Polyester" />
-              </FormField>
-              <FormField label="WhatsApp Override (optional)">
-                <TextInput value={form.whatsapp_number} onChange={(e) => setField('whatsapp_number', e.target.value)} placeholder="Defaults to global company WhatsApp" />
-              </FormField>
-              <FormField label="External Reference URL (optional)">
-                <TextInput value={form.external_url} onChange={(e) => setField('external_url', e.target.value)} placeholder="https://..." />
+              <FormField label="Contact / WhatsApp Override (optional)">
+                <TextInput
+                  value={form.whatsapp_number}
+                  onChange={(e) => setField('whatsapp_number', e.target.value)}
+                  placeholder="Defaults to global company number"
+                />
               </FormField>
             </div>
           </SectionCard>
@@ -886,23 +1292,25 @@ export function ProductEditorPage() {
         onSelect={(asset) => addImageRow(asset.url, asset.alt_text || form.name, asset.attribution || '')}
       />
 
-      {/* Inline Quick Create Master Item Modal */}
+      {/* Inline Quick Create Master Modal */}
       <AdminModal
         open={quickCreate !== null}
         title={
           quickCreate?.kind === 'category'
-            ? 'Quick Add Category Master'
+            ? 'Quick Add Category'
             : quickCreate?.kind === 'brand'
-              ? 'Quick Add Brand Master'
-              : quickCreate?.kind === 'club'
-                ? 'Quick Add Club / National Team'
+              ? 'Quick Add Brand'
+              : quickCreate?.kind === 'collection'
+                ? 'Quick Add Collection'
                 : `Add ${quickCreate?.title || 'Master Option'}`
         }
         onClose={() => setQuickCreate(null)}
         size="sm"
         footer={
           <>
-            <button type="button" onClick={() => setQuickCreate(null)} className={btnSecondary}>Cancel</button>
+            <button type="button" onClick={() => setQuickCreate(null)} className={btnSecondary}>
+              Cancel
+            </button>
             <button type="button" disabled={qcSaving} onClick={handleQuickCreateSubmit} className={btnPrimary}>
               {qcSaving ? 'Saving...' : 'Create & Select'}
             </button>
@@ -917,11 +1325,11 @@ export function ProductEditorPage() {
               onChange={(e) => setQcLabel(e.target.value)}
               placeholder={
                 quickCreate?.kind === 'category'
-                  ? 'e.g. Goalkeeper Jerseys'
+                  ? 'e.g. Perfumes, Electronics, Footwear'
                   : quickCreate?.kind === 'brand'
-                    ? 'e.g. Umbro'
-                    : quickCreate?.kind === 'club'
-                      ? 'e.g. AS Roma'
+                    ? 'e.g. Dior, Sony, Nike'
+                    : quickCreate?.kind === 'collection'
+                      ? 'e.g. Summer Drop, Luxury Series'
                       : 'Enter option value...'
               }
             />
@@ -933,16 +1341,17 @@ export function ProductEditorPage() {
             </FormField>
           )}
           {quickCreate?.kind === 'brand' && (
-            <FormField label="Country (optional)">
-              <TextInput value={qcExtra} onChange={(e) => setQcExtra(e.target.value)} placeholder="e.g. England" />
+            <FormField label="Country / Origin (optional)">
+              <TextInput value={qcExtra} onChange={(e) => setQcExtra(e.target.value)} placeholder="e.g. France" />
             </FormField>
           )}
-          {quickCreate?.kind === 'club' && (
-            <FormField label="Type">
-              <SelectInput value={qcExtra || 'club'} onChange={(e) => setQcExtra(e.target.value)}>
-                <option value="club">Football Club</option>
-                <option value="national_team">National Team</option>
-              </SelectInput>
+          {quickCreate?.kind === 'collection' && (
+            <FormField label="Collection Type">
+              <TextInput
+                value={qcExtra}
+                onChange={(e) => setQcExtra(e.target.value)}
+                placeholder="curated / series / drop"
+              />
             </FormField>
           )}
         </div>

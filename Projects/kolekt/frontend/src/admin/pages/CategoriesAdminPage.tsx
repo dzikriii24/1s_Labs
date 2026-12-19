@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useState } from 'react';
 import { Plus, Trash2 } from 'lucide-react';
 import { adminApi, AdminApiError } from '../api';
-import type { AdminCategory, AdminSizeChart } from '../types';
+import type { AdminAttributeGroup, AdminCategory, AdminSizeChart } from '../types';
 import {
   AdminLoading,
   AdminModal,
@@ -25,8 +25,11 @@ const EMPTY_CAT: Partial<AdminCategory> = {
   slug: '',
   description: '',
   image_url: '',
+  icon: '',
   parent_id: null,
   size_chart_id: null,
+  layout_type: 'grid-4',
+  attribute_group_ids: [],
   sort_order: 0,
   is_featured: true,
   is_active: true,
@@ -38,6 +41,7 @@ export function CategoriesAdminPage() {
   const { toast } = useToast();
   const [items, setItems] = useState<AdminCategory[]>([]);
   const [sizeCharts, setSizeCharts] = useState<AdminSizeChart[]>([]);
+  const [attributeGroups, setAttributeGroups] = useState<AdminAttributeGroup[]>([]);
   const [loading, setLoading] = useState(true);
   const [editing, setEditing] = useState<Partial<AdminCategory> | null>(null);
   const [saving, setSaving] = useState(false);
@@ -58,6 +62,7 @@ export function CategoriesAdminPage() {
   useEffect(() => {
     load();
     adminApi.getSizeCharts().then((r) => setSizeCharts(r.size_charts)).catch(() => {});
+    adminApi.getAttributes().then((r) => setAttributeGroups(r.groups)).catch(() => {});
   }, [load]);
 
   const handleSave = async () => {
@@ -246,6 +251,45 @@ export function CategoriesAdminPage() {
                 />
               </FormField>
             </div>
+            <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
+              <FormField label="Category Icon (optional)" hint="Icon keyword or short glyph e.g. sparkles, shirt, laptop">
+                <TextInput value={editing.icon || ''} onChange={(e) => setEditing({ ...editing, icon: e.target.value })} placeholder="optional" />
+              </FormField>
+              <FormField label="Catalog Layout">
+                <SelectInput value={editing.layout_type || 'grid-4'} onChange={(e) => setEditing({ ...editing, layout_type: e.target.value })}>
+                  <option value="grid-4">4-Column Grid</option>
+                  <option value="grid-3">3-Column Grid</option>
+                  <option value="list">Compact List</option>
+                </SelectInput>
+              </FormField>
+            </div>
+            {attributeGroups.length > 0 && (
+              <FormField label="Assigned Attribute Groups" hint="Products in this category automatically display fields from selected attribute templates.">
+                <div className="max-h-36 space-y-1.5 overflow-y-auto rounded-lg border border-[#EAEAEA] bg-[#FAFAFA] p-3">
+                  {attributeGroups.map((grp) => (
+                    <label key={grp.id} className="flex items-center gap-2 text-xs text-[#171717]">
+                      <input
+                        type="checkbox"
+                        checked={(editing.attribute_group_ids || []).includes(grp.id)}
+                        onChange={(e) => {
+                          const cur = editing.attribute_group_ids || [];
+                          setEditing({
+                            ...editing,
+                            attribute_group_ids: e.target.checked
+                              ? [...cur, grp.id]
+                              : cur.filter((x) => x !== grp.id),
+                          });
+                        }}
+                      />
+                      <span>{grp.name}</span>
+                      <span className="ml-auto text-[11px] text-[#737373]">
+                        {grp.attribute_ids.length} attr(s)
+                      </span>
+                    </label>
+                  ))}
+                </div>
+              </FormField>
+            )}
             <div className="grid grid-cols-2 gap-4 rounded-lg border border-[#EAEAEA] bg-[#FAFAFA] p-3">
               <ToggleSwitch label="Active" checked={Boolean(editing.is_active)} onChange={(v) => setEditing({ ...editing, is_active: v })} />
               <ToggleSwitch label="Featured" checked={Boolean(editing.is_featured)} onChange={(v) => setEditing({ ...editing, is_featured: v })} />

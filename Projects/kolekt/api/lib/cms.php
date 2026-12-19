@@ -251,6 +251,25 @@ function getBootstrapPayload(PDO $pdo, bool $previewDraft = false): array
         ];
     }
 
+    $attrDefs = $pdo->query("
+        SELECT id, name, attr_key, description, data_type, unit, is_filterable, is_searchable, show_on_detail, show_on_card, sort_order
+        FROM attribute_definitions
+        WHERE is_active = 1
+        ORDER BY sort_order ASC, id ASC
+    ")->fetchAll();
+    $attributesSchema = array_map(static fn(array $a): array => [
+        'id' => (int)$a['id'],
+        'name' => $a['name'],
+        'attr_key' => $a['attr_key'],
+        'description' => $a['description'],
+        'data_type' => $a['data_type'],
+        'unit' => $a['unit'],
+        'is_filterable' => (bool)$a['is_filterable'],
+        'is_searchable' => (bool)$a['is_searchable'],
+        'show_on_detail' => (bool)$a['show_on_detail'],
+        'show_on_card' => (bool)$a['show_on_card'],
+    ], $attrDefs);
+
     $payload = [
         'ok' => true,
         'preview_mode' => $previewDraft,
@@ -258,6 +277,7 @@ function getBootstrapPayload(PDO $pdo, bool $previewDraft = false): array
         'cms' => $config,
         'navbar_items' => $navbarItems,
         'pages' => $pages,
+        'attributes_schema' => $attributesSchema,
         'timestamp' => gmdate('c'),
     ];
 
@@ -276,11 +296,12 @@ function findMediaUsage(PDO $pdo, string $url): array
     $usages = [];
     $checks = [
         ['table' => 'product_images', 'col' => 'image_url', 'label' => 'Product Images', 'sql' => 'SELECT COUNT(*) FROM product_images WHERE image_url = ?'],
+        ['table' => 'product_variants', 'col' => 'image_url', 'label' => 'Product Variants', 'sql' => 'SELECT COUNT(*) FROM product_variants WHERE image_url = ?'],
         ['table' => 'hero_banners', 'col' => 'image_url', 'label' => 'Hero Banners', 'sql' => 'SELECT COUNT(*) FROM hero_banners WHERE image_url = ? OR mobile_image_url = ?'],
         ['table' => 'categories', 'col' => 'image_url', 'label' => 'Categories', 'sql' => 'SELECT COUNT(*) FROM categories WHERE image_url = ?'],
         ['table' => 'brands', 'col' => 'logo/cover', 'label' => 'Brands', 'sql' => 'SELECT COUNT(*) FROM brands WHERE logo_url = ? OR cover_image_url = ?'],
         ['table' => 'clubs', 'col' => 'logo/cover', 'label' => 'Clubs & Teams', 'sql' => 'SELECT COUNT(*) FROM clubs WHERE logo_url = ? OR cover_image_url = ?'],
-        ['table' => 'collections', 'col' => 'image_url', 'label' => 'Collections', 'sql' => 'SELECT COUNT(*) FROM collections WHERE image_url = ?'],
+        ['table' => 'collections', 'col' => 'logo/image', 'label' => 'Collections', 'sql' => 'SELECT COUNT(*) FROM collections WHERE image_url = ? OR logo_url = ?'],
         ['table' => 'pages', 'col' => 'cover_image_url', 'label' => 'Pages', 'sql' => 'SELECT COUNT(*) FROM pages WHERE cover_image_url = ? OR og_image_url = ?'],
     ];
 

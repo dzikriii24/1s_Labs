@@ -296,6 +296,35 @@ export function StudioInspector(props: StudioInspectorProps) {
         </FormField>
 
         <div className="grid grid-cols-2 gap-2.5">
+          <FormField label="Content Source">
+            <SelectInput value={sec.source || 'featured'} onChange={(e) => upd('source', e.target.value)}>
+              <option value="featured">Featured Items</option>
+              <option value="recent">Latest Additions</option>
+              <option value="all">All Published Products</option>
+              <option value="random">Random Showcase</option>
+              <option value="by_category">Filter by Category Slug</option>
+              <option value="by_brand">Filter by Brand Slug</option>
+              <option value="by_collection">Filter by Collection Slug</option>
+              <option value="categories">Categories Directory</option>
+              <option value="brands">Brands Directory</option>
+              <option value="collections">Collections Directory</option>
+              <option value="clubs">Clubs Archive</option>
+              <option value="national_teams">National Teams Archive</option>
+              <option value="banners">Hero Banners</option>
+            </SelectInput>
+          </FormField>
+          <FormField label="Layout Style">
+            <SelectInput value={sec.layout || 'grid-4'} onChange={(e) => upd('layout', e.target.value)}>
+              <option value="grid-3">3-Column Grid</option>
+              <option value="grid-4">4-Column Grid</option>
+              <option value="grid-5">5-Column Grid</option>
+              <option value="grid-7">7-Column Compact</option>
+              <option value="grid-9">9-Column Compact</option>
+              <option value="cards">Collection Cards</option>
+              <option value="logo_grid">Logo Grid</option>
+              <option value="carousel">Carousel</option>
+            </SelectInput>
+          </FormField>
           <FormField label="CTA Label">
             <TextInput value={sec.cta_label} onChange={(e) => upd('cta_label', e.target.value)} />
           </FormField>
@@ -313,6 +342,23 @@ export function StudioInspector(props: StudioInspectorProps) {
             </SelectInput>
           </FormField>
         </div>
+
+        {(sec.source === 'by_category' || sec.source === 'by_brand' || sec.source === 'by_collection') && (
+          <FormField label="Filter Slug (e.g. perfumes, nike, summer-drop)">
+            <TextInput
+              value={String(sec.settings?.filter_slug || '')}
+              onChange={(e) => upd('settings', { ...(sec.settings || {}), filter_slug: e.target.value })}
+            />
+          </FormField>
+        )}
+        {(sec.type === 'collection_grid' || sec.source === 'collections') && (
+          <FormField label="Filter Collection Type (optional)" hint="e.g. curated, football_club, national_team (leave blank for curated)">
+            <TextInput
+              value={String(sec.settings?.collection_type || '')}
+              onChange={(e) => upd('settings', { ...(sec.settings || {}), collection_type: e.target.value })}
+            />
+          </FormField>
+        )}
 
         {(sec.type === 'image_banner' || sec.type === 'image_and_text') && (
           <ImageUrlField
@@ -354,8 +400,8 @@ export function StudioInspector(props: StudioInspectorProps) {
               ['show_specifications', 'Specifications Grid'],
               ['show_availability', 'Availability & Authenticity'],
               ['show_brand', 'Brand Link'],
-              ['show_club', 'Club / Team Link'],
-              ['show_size_chart', 'Size Chart Card'],
+              ['show_club', 'Collection / Club Link'],
+              ['show_size_chart', 'Size / Guide Card'],
               ['show_related_products', 'Related Products'],
               ['show_whatsapp_button', 'WhatsApp Order Button'],
               ['show_share_button', 'Share Button'],

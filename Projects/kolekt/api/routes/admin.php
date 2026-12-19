@@ -233,6 +233,8 @@ function handleAdminRoute(PDO $pdo, string $route): void
             'clubs' => (int)$pdo->query("SELECT COUNT(*) FROM clubs WHERE is_active = 1 AND entity_type = 'club'")->fetchColumn(),
             'national_teams' => (int)$pdo->query("SELECT COUNT(*) FROM clubs WHERE is_active = 1 AND entity_type = 'national_team'")->fetchColumn(),
             'collections' => (int)$pdo->query('SELECT COUNT(*) FROM collections WHERE is_active = 1')->fetchColumn(),
+            'attributes' => (int)$pdo->query('SELECT COUNT(*) FROM attribute_definitions WHERE is_active = 1')->fetchColumn(),
+            'attribute_groups' => (int)$pdo->query('SELECT COUNT(*) FROM attribute_groups WHERE is_active = 1')->fetchColumn(),
             'active_banners' => (int)$pdo->query('SELECT COUNT(*) FROM hero_banners WHERE is_active = 1')->fetchColumn(),
             'media_assets' => (int)$pdo->query('SELECT COUNT(*) FROM media_assets')->fetchColumn(),
             'pages' => (int)$pdo->query('SELECT COUNT(*) FROM pages WHERE is_active = 1')->fetchColumn(),
@@ -552,8 +554,9 @@ function handleAdminRoute(PDO $pdo, string $route): void
 
             $location = ($body['location'] ?? 'navbar') === 'footer' ? 'footer' : 'navbar';
             $parentId = !empty($body['parent_id']) ? (int)$body['parent_id'] : null;
+            $dropdownRaw = (string)($body['dropdown_type'] ?? 'none');
             $dropdownTypes = ['none', 'custom', 'catalog_master', 'categories', 'collections', 'clubs', 'brands'];
-            $dropdown = in_array($body['dropdown_type'] ?? 'none', $dropdownTypes, true) ? $body['dropdown_type'] : 'none';
+            $dropdown = (in_array($dropdownRaw, $dropdownTypes, true) || str_starts_with($dropdownRaw, 'collection_type:')) ? $dropdownRaw : 'none';
             $maxSort = (int)$pdo->query("SELECT COALESCE(MAX(sort_order), 0) FROM navigation_items WHERE location = '{$location}'")->fetchColumn();
 
             $stmt = $pdo->prepare('
@@ -585,8 +588,9 @@ function handleAdminRoute(PDO $pdo, string $route): void
             $label = cleanString($body['label'] ?? null, 120);
             $url = cleanUrl($body['url'] ?? null, true);
             if (!$label || !$url) sendError('Label and a valid URL are required.', 400);
+            $dropdownRaw = (string)($body['dropdown_type'] ?? 'none');
             $dropdownTypes = ['none', 'custom', 'catalog_master', 'categories', 'collections', 'clubs', 'brands'];
-            $dropdown = in_array($body['dropdown_type'] ?? 'none', $dropdownTypes, true) ? $body['dropdown_type'] : 'none';
+            $dropdown = (in_array($dropdownRaw, $dropdownTypes, true) || str_starts_with($dropdownRaw, 'collection_type:')) ? $dropdownRaw : 'none';
             $parentId = !empty($body['parent_id']) && (int)$body['parent_id'] !== $id ? (int)$body['parent_id'] : null;
 
             $pdo->prepare('

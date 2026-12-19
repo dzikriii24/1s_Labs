@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useState } from 'react';
 import { Link } from 'react-router-dom';
-import { ArrowRight, ChevronDown, Shirt } from 'lucide-react';
+import { ArrowRight, ChevronDown, Package } from 'lucide-react';
 import { catalogApi } from '../services/api';
 import { useCms } from '../contexts/SettingsContext';
 import { useSeo } from '../hooks/useSeo';
@@ -14,8 +14,43 @@ import { BrandCard } from '../components/BrandCard';
 import { SafeImage } from '../components/SafeImage';
 import { ClubGridSkeleton, ProductGridSkeleton } from '../components/LoadingState';
 import { EmptyState, ErrorState } from '../components/EmptyState';
-import type { HomePayload } from '../types/catalog';
+import type { HomePayload, ProductSummary } from '../types/catalog';
 import type { HomepageSection } from '../admin/types';
+
+function DynamicProductSectionGrid({ sec, fallbackProducts }: { sec: HomepageSection; fallbackProducts: ProductSummary[] }) {
+  const needsRemote = ['by_category', 'by_brand', 'by_collection', 'random', 'all'].includes(sec.source);
+  const [items, setItems] = useState<ProductSummary[]>(fallbackProducts);
+  const [busy, setBusy] = useState(needsRemote);
+
+  useEffect(() => {
+    if (!needsRemote) {
+      setItems(fallbackProducts.slice(0, sec.item_limit || 8));
+      setBusy(false);
+      return;
+    }
+    const ctrl = new AbortController();
+    const slug = String(sec.settings?.filter_slug || '').trim();
+    const params: Record<string, string | number | undefined> = {
+      limit: sec.item_limit || 8,
+      sort: sec.source === 'random' ? 'random' : 'newest',
+    };
+    if (sec.source === 'by_category' && slug) params.category = slug;
+    if (sec.source === 'by_brand' && slug) params.brand = slug;
+    if (sec.source === 'by_collection' && slug) params.collection = slug;
+
+    setBusy(true);
+    catalogApi
+      .getProducts(params, ctrl.signal)
+      .then((res) => setItems(res.products))
+      .catch(() => setItems([]))
+      .finally(() => setBusy(false));
+    return () => ctrl.abort();
+  }, [needsRemote, sec.source, sec.item_limit, sec.settings, fallbackProducts]);
+
+  if (busy) return <ProductGridSkeleton count={4} />;
+  if (items.length === 0) return null;
+  return <ProductGrid products={items} columns={sec.layout === 'grid-3' ? 3 : 4} />;
+}
 
 const DEFAULT_HOME_SECTIONS: HomepageSection[] = [
   { id: 'hero-banner', type: 'hero_banner', name: 'Hero Banner', enabled: true, show_heading: false, title: '', subtitle: '', description: '', cta_label: '', cta_url: '/products', show_cta: false, source: 'banners', layout: 'carousel', item_limit: 5, bg_style: 'default', desktop_visible: true, mobile_visible: true, settings: {} },
@@ -142,11 +177,11 @@ export function HomePage() {
           ) : (
             <EmptyState
               compact
-              icon={<Shirt className="h-5 w-5 stroke-[1.5]" />}
-              title="Verified jerseys coming soon"
-              description="We only publish verified jersey records with properly sourced product imagery."
-              actionLabel="Explore Clubs"
-              actionTo="/clubs"
+              icon={<Package className="h-5 w-5 stroke-[1.5]" />}
+              title="Catalog highlights coming soon"
+              description="Featured products will appear here once published."
+              actionLabel="Browse Catalog"
+              actionTo="/products"
             />
           )}
         </>
@@ -155,12 +190,16 @@ export function HomePage() {
 
     if (sec.type === 'latest_products' || sec.type === 'product_grid') {
       const pool = sec.source === 'featured' ? (data?.featured_products ?? []) : (data?.recent_products ?? []);
-      const items = pool.slice(0, sec.item_limit || 8);
-      if (!loading && items.length === 0) return null;
+      const needsRemote = ['by_category', 'by_brand', 'by_collection', 'random', 'all'].includes(sec.source);
+      if (!loading && !needsRemote && pool.length === 0) return null;
       return wrapInner(
         <>
           {header}
-          {loading ? <ProductGridSkeleton count={4} /> : <ProductGrid products={items} columns={sec.layout === 'grid-3' ? 3 : 4} />}
+          {loading ? (
+            <ProductGridSkeleton count={4} />
+          ) : (
+            <DynamicProductSectionGrid sec={sec} fallbackProducts={pool} />
+          )}
         </>
       );
     }
@@ -193,13 +232,40 @@ export function HomePage() {
     }
 
     if (sec.type === 'collection_grid') {
-      const items = (data?.collections ?? []).slice(0, sec.item_limit || 4);
+      const typeFilter = String(sec.settings?.collection_type || '').trim();
+      const rawCollections = data?.collections ?? [];
+      const filteredCols = typeFilter
+        ? rawCollections.filter((c) => (c.collection_type || 'curated') === typeFilter)
+        : sec.id === 'popular-collections'
+          ? rawCollections.filter((c) => (c.collection_type || 'curated') === 'curated')
+          : rawCollections;
+      const items = filteredCols.slice(0, sec.item_limit || 4);
       if (!loading && items.length === 0) return null;
       return wrapInner(
         <>
           {header}
           {loading ? (
             <ProductGridSkeleton count={4} />
+          ) : sec.layout === 'logo_grid' ? (
+            <div className="grid grid-cols-2 gap-3 sm:grid-cols-3 md:grid-cols-5 lg:grid-cols-7">
+              {items.map((col) => (
+                <Link
+                  key={col.id}
+                  to={`/collections/${col.slug}`}
+                  className="group flex flex-col items-center justify-center rounded-xl border border-[#EAEAEA] bg-white p-3.5 text-center transition-colors hover:border-[#171717]"
+                >
+                  <div className="flex h-12 w-12 items-center justify-center">
+                    <SafeImage
+                      src={col.logo_url || col.image_url || undefined}
+                      alt={col.name}
+                      fallbackLabel={col.short_name || col.name}
+                      className="max-h-full max-w-full object-contain"
+                    />
+                  </div>
+                  <p className="mt-2 truncate w-full text-xs font-medium text-[#171717]">{col.short_name || col.name}</p>
+                </Link>
+              ))}
+            </div>
           ) : (
             <div className="grid grid-cols-1 gap-5 sm:grid-cols-2 lg:grid-cols-4">
               {items.map((col) => (

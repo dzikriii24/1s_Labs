@@ -39,7 +39,7 @@ export function CollectionCard({ collection }: CollectionCardProps) {
         </div>
         <div className="mt-4 flex items-center justify-between text-xs font-medium text-[#171717]">
           <span className="text-[#737373]">
-            {collection.product_count > 0 ? `${collection.product_count} jerseys` : 'View collection'}
+            {collection.product_count > 0 ? `${collection.product_count} items` : 'View collection'}
           </span>
           <ArrowRight className="h-3.5 w-3.5 transition-transform group-hover:translate-x-0.5" />
         </div>

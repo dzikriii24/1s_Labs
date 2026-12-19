@@ -6,6 +6,7 @@ import { useCms } from '../contexts/SettingsContext';
 import { useSeo } from '../hooks/useSeo';
 import { ProductGrid } from '../components/ProductGrid';
 import { ProductFilters, type ActiveFilterState } from '../components/ProductFilters';
+import { buildUpdatedSearchParams, parseFilterParams } from '../utils/filterParams';
 import { CatalogSearchInput } from '../components/CatalogSearchInput';
 import { Pagination } from '../components/Pagination';
 import { PageLoadingState, ProductGridSkeleton } from '../components/LoadingState';
@@ -35,28 +36,12 @@ export function CategoryDetailPage() {
     description: category?.seo_description || category?.description || 'Browse category items on KOLEKT.',
   });
 
-  const filters: ActiveFilterState = {
-    q: searchParams.get('q') || '',
-    entity_type: searchParams.get('entity_type') || '',
-    brand: searchParams.get('brand') || '',
-    club: searchParams.get('club') || '',
-    season: searchParams.get('season') || '',
-    type: searchParams.get('type') || '',
-    min_price: searchParams.get('min_price') || '',
-    max_price: searchParams.get('max_price') || '',
-    sort: searchParams.get('sort') || 'newest',
-  };
+  const filters = parseFilterParams(searchParams, 'newest');
   const page = Math.max(1, Number(searchParams.get('page') || 1));
 
   const updateParams = useCallback(
     (patch: Partial<ActiveFilterState> & { page?: number }) => {
-      const next = new URLSearchParams(searchParams);
-      Object.entries(patch).forEach(([k, v]) => {
-        if (v === undefined || v === null || String(v).trim() === '') next.delete(k);
-        else next.set(k, String(v).trim());
-      });
-      if (!('page' in patch)) next.delete('page');
-      setSearchParams(next, { replace: true });
+      setSearchParams(buildUpdatedSearchParams(searchParams, patch), { replace: true });
     },
     [searchParams, setSearchParams]
   );
@@ -122,10 +107,12 @@ export function CategoryDetailPage() {
       filters.entity_type ||
       filters.brand ||
       filters.club ||
+      filters.collection ||
       filters.season ||
       filters.type ||
       filters.min_price ||
-      filters.max_price
+      filters.max_price ||
+      (filters.attrs && Object.values(filters.attrs).some(Boolean))
   );
 
   return (

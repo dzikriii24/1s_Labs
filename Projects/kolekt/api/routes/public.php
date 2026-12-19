@@ -88,6 +88,59 @@ function baseProductSelect(): string
     ";
 }
 
+function attachProductExtras(PDO $pdo, array $products): array
+{
+    if (empty($products)) {
+        return [];
+    }
+    $ids = array_map(static fn(array $p): int => (int)$p['id'], $products);
+    $ph = implode(',', array_fill(0, count($ids), '?'));
+
+    $colStmt = $pdo->prepare("
+        SELECT cp.product_id, col.id, col.name, col.slug, col.collection_type, col.logo_url
+        FROM collection_products cp
+        INNER JOIN collections col ON col.id = cp.collection_id AND col.is_active = 1
+        WHERE cp.product_id IN ({$ph})
+        ORDER BY col.sort_order ASC, col.name ASC
+    ");
+    $colStmt->execute($ids);
+    $colMap = [];
+    foreach ($colStmt->fetchAll() as $r) {
+        $colMap[(int)$r['product_id']][] = [
+            'id' => (int)$r['id'],
+            'name' => $r['name'],
+            'slug' => $r['slug'],
+            'collection_type' => $r['collection_type'] ?? 'curated',
+            'logo_url' => $r['logo_url'] ?? null,
+        ];
+    }
+
+    $attrStmt = $pdo->prepare("
+        SELECT pa.product_id, pa.attr_key, pa.attribute_name, pa.attribute_value, pa.unit
+        FROM product_attributes pa
+        WHERE pa.product_id IN ({$ph}) AND pa.show_on_card = 1
+        ORDER BY pa.sort_order ASC, pa.id ASC
+    ");
+    $attrStmt->execute($ids);
+    $attrMap = [];
+    foreach ($attrStmt->fetchAll() as $r) {
+        $attrMap[(int)$r['product_id']][] = [
+            'attr_key' => $r['attr_key'],
+            'attribute_name' => $r['attribute_name'],
+            'attribute_value' => $r['attribute_value'],
+            'unit' => $r['unit'],
+        ];
+    }
+
+    foreach ($products as &$p) {
+        $pid = (int)$p['id'];
+        $p['collections'] = $colMap[$pid] ?? [];
+        $p['card_attributes'] = $attrMap[$pid] ?? [];
+    }
+    unset($p);
+    return $products;
+}
+
 function queryProducts(PDO $pdo, array $filters): array
 {
     $where = ['p.is_published = 1', 'c.is_active = 1'];
@@ -95,12 +148,13 @@ function queryProducts(PDO $pdo, array $filters): array
 
     if (!empty($filters['q'])) {
         $q = '%' . $filters['q'] . '%';
-        $where[] = '(p.name LIKE ? OR p.description LIKE ? OR p.season LIKE ? OR p.product_type LIKE ? OR cl.name LIKE ? OR b.name LIKE ? OR c.name LIKE ? OR p.sku LIKE ?)';
-        array_push($params, $q, $q, $q, $q, $q, $q, $q, $q);
+        $where[] = '(p.name LIKE ? OR p.description LIKE ? OR p.season LIKE ? OR p.product_type LIKE ? OR cl.name LIKE ? OR b.name LIKE ? OR c.name LIKE ? OR p.sku LIKE ? OR EXISTS (SELECT 1 FROM product_attributes pa WHERE pa.product_id = p.id AND pa.attribute_value LIKE ?) OR EXISTS (SELECT 1 FROM collection_products cp INNER JOIN collections col ON col.id = cp.collection_id WHERE cp.product_id = p.id AND col.name LIKE ?))';
+        array_push($params, $q, $q, $q, $q, $q, $q, $q, $q, $q, $q);
     }
 
     if (!empty($filters['category'])) {
-        $where[] = 'c.slug = ?';
+        $where[] = '(c.slug = ? OR c.parent_id IN (SELECT cp2.id FROM categories cp2 WHERE cp2.slug = ?))';
+        $params[] = $filters['category'];
         $params[] = $filters['category'];
     }
 
@@ -110,7 +164,8 @@ function queryProducts(PDO $pdo, array $filters): array
     }
 
     if (!empty($filters['club'])) {
-        $where[] = 'cl.slug = ?';
+        $where[] = '(cl.slug = ? OR EXISTS (SELECT 1 FROM collection_products cp INNER JOIN collections col ON col.id = cp.collection_id WHERE cp.product_id = p.id AND col.slug = ?))';
+        $params[] = $filters['club'];
         $params[] = $filters['club'];
     }
 
@@ -119,14 +174,63 @@ function queryProducts(PDO $pdo, array $filters): array
         $params[] = $filters['entity_type'];
     }
 
+    if (!empty($filters['collection'])) {
+        $colSlug = (string)$filters['collection'];
+        $cStmt = $pdo->prepare('SELECT * FROM collections WHERE slug = ? AND is_active = 1 LIMIT 1');
+        $cStmt->execute([$colSlug]);
+        $colRow = $cStmt->fetch();
+        if ($colRow) {
+            if ($colRow['filter_type'] === 'product_type' && $colRow['filter_value']) {
+                $where[] = 'p.product_type = ?';
+                $params[] = $colRow['filter_value'];
+            } elseif ($colRow['filter_type'] === 'entity_type' && $colRow['filter_value']) {
+                $where[] = 'cl.entity_type = ?';
+                $params[] = $colRow['filter_value'];
+            } elseif ($colRow['filter_type'] === 'category' && $colRow['filter_value']) {
+                $where[] = 'c.slug = ?';
+                $params[] = $colRow['filter_value'];
+            } elseif ($colRow['filter_type'] === 'brand' && $colRow['filter_value']) {
+                $where[] = 'b.slug = ?';
+                $params[] = $colRow['filter_value'];
+            } elseif ($colRow['filter_type'] === 'collection_type' && $colRow['filter_value']) {
+                $where[] = 'EXISTS (SELECT 1 FROM collection_products cp INNER JOIN collections col ON col.id = cp.collection_id WHERE cp.product_id = p.id AND col.collection_type = ?)';
+                $params[] = $colRow['filter_value'];
+            } else {
+                $where[] = 'EXISTS (SELECT 1 FROM collection_products cp WHERE cp.collection_id = ? AND cp.product_id = p.id)';
+                $params[] = (int)$colRow['id'];
+            }
+        }
+    }
+
     if (!empty($filters['season'])) {
-        $where[] = 'p.season = ?';
+        $where[] = '(p.season = ? OR EXISTS (SELECT 1 FROM product_attributes pa WHERE pa.product_id = p.id AND pa.attr_key = "season" AND pa.attribute_value = ?))';
+        $params[] = $filters['season'];
         $params[] = $filters['season'];
     }
 
     if (!empty($filters['type'])) {
-        $where[] = 'p.product_type = ?';
+        $where[] = '(p.product_type = ? OR EXISTS (SELECT 1 FROM product_attributes pa WHERE pa.product_id = p.id AND pa.attr_key = "product_type" AND pa.attribute_value = ?))';
         $params[] = $filters['type'];
+        $params[] = $filters['type'];
+    }
+
+    if (!empty($filters['attrs']) && is_array($filters['attrs'])) {
+        foreach ($filters['attrs'] as $rawKey => $rawVal) {
+            $attrKey = preg_replace('/[^a-z0-9_]/i', '_', (string)$rawKey);
+            $valStr = trim((string)$rawVal);
+            if ($attrKey === '' || $valStr === '') continue;
+            $vals = array_values(array_filter(array_map('trim', explode(',', $valStr))));
+            if (count($vals) === 1) {
+                $where[] = 'EXISTS (SELECT 1 FROM product_attributes pa WHERE pa.product_id = p.id AND pa.attr_key = ? AND pa.attribute_value = ?)';
+                $params[] = $attrKey;
+                $params[] = $vals[0];
+            } elseif (count($vals) > 1) {
+                $ph = implode(',', array_fill(0, count($vals), '?'));
+                $where[] = "EXISTS (SELECT 1 FROM product_attributes pa WHERE pa.product_id = p.id AND pa.attr_key = ? AND pa.attribute_value IN ({$ph}))";
+                $params[] = $attrKey;
+                $params = array_merge($params, $vals);
+            }
+        }
     }
 
     if (!empty($filters['availability'])) {
@@ -170,6 +274,7 @@ function queryProducts(PDO $pdo, array $filters): array
         'price_desc' => ' ORDER BY (p.price IS NULL) ASC, p.price DESC, p.created_at DESC',
         'name_asc' => ' ORDER BY p.name ASC',
         'name_desc' => ' ORDER BY p.name DESC',
+        'random' => ' ORDER BY RAND()',
         default => ' ORDER BY p.is_featured DESC, p.created_at DESC, p.id DESC',
     };
 
@@ -192,7 +297,7 @@ function queryProducts(PDO $pdo, array $filters): array
     $sql = baseProductSelect() . $whereSql . $orderSql . " LIMIT $limit OFFSET $offset";
     $stmt = $pdo->prepare($sql);
     $stmt->execute($params);
-    $items = array_map('formatProductRow', $stmt->fetchAll());
+    $items = attachProductExtras($pdo, array_map('formatProductRow', $stmt->fetchAll()));
 
     return [
         'items' => $items,
@@ -205,7 +310,7 @@ function queryProducts(PDO $pdo, array $filters): array
     ];
 }
 
-function getAvailableFacets(PDO $pdo, array $scopeWhere = [], array $scopeParams = []): array
+function getAvailableFacets(PDO $pdo, array $scopeWhere = [], array $scopeParams = [], ?string $categorySlug = null): array
 {
     $where = array_merge(['p.is_published = 1', 'c.is_active = 1'], $scopeWhere);
     $whereSql = ' WHERE ' . implode(' AND ', $where);
@@ -259,7 +364,7 @@ function getAvailableFacets(PDO $pdo, array $scopeWhere = [], array $scopeParams
 
     if (empty($scopeWhere)) {
         $categories = $pdo->query("
-            SELECT c.id, c.name, c.slug, COUNT(p.id) AS product_count
+            SELECT c.id, c.name, c.slug, c.parent_id, COUNT(p.id) AS product_count
             FROM categories c
             LEFT JOIN products p ON p.category_id = c.id AND p.is_published = 1
             WHERE c.is_active = 1
@@ -284,9 +389,21 @@ function getAvailableFacets(PDO $pdo, array $scopeWhere = [], array $scopeParams
             GROUP BY cl.id
             ORDER BY cl.entity_type ASC, cl.sort_order ASC, cl.name ASC
         ")->fetchAll();
+
+        $collections = $pdo->query("
+            SELECT col.id, col.name, col.short_name, col.slug, col.collection_type, col.logo_url, col.display_style,
+                   COUNT(DISTINCT p.id) AS product_count
+            FROM collections col
+            LEFT JOIN collection_products cp ON cp.collection_id = col.id
+            LEFT JOIN products p ON p.id = cp.product_id AND p.is_published = 1
+            WHERE col.is_active = 1
+            GROUP BY col.id
+            HAVING product_count > 0
+            ORDER BY col.collection_type ASC, col.sort_order ASC, col.name ASC
+        ")->fetchAll();
     } else {
         $catStmt = $pdo->prepare("
-            SELECT c.id, c.name, c.slug, COUNT(p.id) AS product_count
+            SELECT c.id, c.name, c.slug, c.parent_id, COUNT(p.id) AS product_count
             FROM products p
             INNER JOIN categories c ON c.id = p.category_id AND c.is_active = 1
             LEFT JOIN brands b ON b.id = p.brand_id
@@ -323,6 +440,82 @@ function getAvailableFacets(PDO $pdo, array $scopeWhere = [], array $scopeParams
         ");
         $clubStmt->execute($scopeParams);
         $clubs = $clubStmt->fetchAll();
+
+        $colStmt = $pdo->prepare("
+            SELECT col.id, col.name, col.short_name, col.slug, col.collection_type, col.logo_url, col.display_style,
+                   COUNT(DISTINCT p.id) AS product_count
+            FROM products p
+            INNER JOIN categories c ON c.id = p.category_id AND c.is_active = 1
+            LEFT JOIN brands b ON b.id = p.brand_id
+            LEFT JOIN clubs cl ON cl.id = p.club_id
+            INNER JOIN collection_products cp ON cp.product_id = p.id
+            INNER JOIN collections col ON col.id = cp.collection_id AND col.is_active = 1
+            $whereSql
+            GROUP BY col.id
+            ORDER BY col.collection_type ASC, col.sort_order ASC, col.name ASC
+        ");
+        $colStmt->execute($scopeParams);
+        $collections = $colStmt->fetchAll();
+    }
+
+    // Dynamic attribute facets scoped by category's attribute groups (if categorySlug set) or all filterable attributes with values in scope
+    $allowedAttrKeys = null;
+    if ($categorySlug !== null && $categorySlug !== '') {
+        $catLookup = $pdo->prepare('SELECT id, parent_id FROM categories WHERE slug = ? AND is_active = 1 LIMIT 1');
+        $catLookup->execute([$categorySlug]);
+        $catRow = $catLookup->fetch();
+        if ($catRow) {
+            $cids = [(int)$catRow['id']];
+            if (!empty($catRow['parent_id'])) $cids[] = (int)$catRow['parent_id'];
+            $ph = implode(',', array_fill(0, count($cids), '?'));
+            $kStmt = $pdo->prepare("
+                SELECT DISTINCT ad.attr_key
+                FROM category_attribute_groups cag
+                INNER JOIN attribute_group_items agi ON agi.group_id = cag.group_id
+                INNER JOIN attribute_definitions ad ON ad.id = agi.attribute_id AND ad.is_active = 1 AND ad.is_filterable = 1
+                WHERE cag.category_id IN ({$ph})
+            ");
+            $kStmt->execute($cids);
+            $keys = $kStmt->fetchAll(PDO::FETCH_COLUMN);
+            if (!empty($keys)) {
+                $allowedAttrKeys = $keys;
+            }
+        }
+    }
+
+    $dynStmt = $pdo->prepare("
+        SELECT ad.attr_key, ad.name, ad.data_type, ad.unit, ad.sort_order,
+               pa.attribute_value, COUNT(DISTINCT p.id) AS cnt
+        FROM products p
+        INNER JOIN categories c ON c.id = p.category_id AND c.is_active = 1
+        LEFT JOIN brands b ON b.id = p.brand_id
+        LEFT JOIN clubs cl ON cl.id = p.club_id
+        INNER JOIN product_attributes pa ON pa.product_id = p.id
+        INNER JOIN attribute_definitions ad ON ad.attr_key = pa.attr_key AND ad.is_active = 1 AND ad.is_filterable = 1
+        $whereSql AND pa.attribute_value IS NOT NULL AND TRIM(pa.attribute_value) <> ''
+        GROUP BY ad.id, ad.attr_key, ad.name, ad.data_type, ad.unit, ad.sort_order, pa.attribute_value
+        ORDER BY ad.sort_order ASC, ad.name ASC, cnt DESC, pa.attribute_value ASC
+    ");
+    $dynStmt->execute($scopeParams);
+    $dynGrouped = [];
+    foreach ($dynStmt->fetchAll() as $row) {
+        $key = (string)$row['attr_key'];
+        if ($allowedAttrKeys !== null && !in_array($key, $allowedAttrKeys, true)) {
+            continue;
+        }
+        if (!isset($dynGrouped[$key])) {
+            $dynGrouped[$key] = [
+                'attr_key' => $key,
+                'name' => $row['name'],
+                'data_type' => $row['data_type'],
+                'unit' => $row['unit'],
+                'values' => [],
+            ];
+        }
+        $dynGrouped[$key]['values'][] = [
+            'value' => $row['attribute_value'],
+            'count' => (int)$row['cnt'],
+        ];
     }
 
     return [
@@ -337,6 +530,7 @@ function getAvailableFacets(PDO $pdo, array $scopeWhere = [], array $scopeParams
             'id' => (int)$r['id'],
             'name' => $r['name'],
             'slug' => $r['slug'],
+            'parent_id' => isset($r['parent_id']) && $r['parent_id'] !== null ? (int)$r['parent_id'] : null,
             'product_count' => (int)$r['product_count'],
         ], $categories),
         'brands' => array_map(static fn(array $r): array => [
@@ -354,6 +548,17 @@ function getAvailableFacets(PDO $pdo, array $scopeWhere = [], array $scopeParams
             'logo_url' => $r['logo_url'],
             'product_count' => (int)$r['product_count'],
         ], $clubs),
+        'collections' => array_map(static fn(array $r): array => [
+            'id' => (int)$r['id'],
+            'name' => $r['name'],
+            'short_name' => $r['short_name'],
+            'slug' => $r['slug'],
+            'collection_type' => $r['collection_type'] ?? 'curated',
+            'logo_url' => $r['logo_url'],
+            'display_style' => $r['display_style'] ?? 'cards',
+            'product_count' => (int)$r['product_count'],
+        ], $collections),
+        'dynamic_attributes' => array_values($dynGrouped),
     ];
 }
 
@@ -361,8 +566,8 @@ function getCollectionProductCount(PDO $pdo, array $collection): int
 {
     return match ($collection['filter_type']) {
         'product_type' => (function () use ($pdo, $collection): int {
-            $s = $pdo->prepare("SELECT COUNT(*) AS cnt FROM products p INNER JOIN categories c ON c.id = p.category_id AND c.is_active = 1 WHERE p.is_published = 1 AND p.product_type = ?");
-            $s->execute([$collection['filter_value']]);
+            $s = $pdo->prepare("SELECT COUNT(*) AS cnt FROM products p INNER JOIN categories c ON c.id = p.category_id AND c.is_active = 1 WHERE p.is_published = 1 AND (p.product_type = ? OR EXISTS (SELECT 1 FROM product_attributes pa WHERE pa.product_id = p.id AND pa.attr_key = 'product_type' AND pa.attribute_value = ?))");
+            $s->execute([$collection['filter_value'], $collection['filter_value']]);
             return (int)($s->fetch()['cnt'] ?? 0);
         })(),
         'entity_type' => (function () use ($pdo, $collection): int {
@@ -371,7 +576,17 @@ function getCollectionProductCount(PDO $pdo, array $collection): int
             return (int)($s->fetch()['cnt'] ?? 0);
         })(),
         'category' => (function () use ($pdo, $collection): int {
-            $s = $pdo->prepare("SELECT COUNT(*) AS cnt FROM products p INNER JOIN categories c ON c.id = p.category_id AND c.is_active = 1 WHERE p.is_published = 1 AND c.slug = ?");
+            $s = $pdo->prepare("SELECT COUNT(*) AS cnt FROM products p INNER JOIN categories c ON c.id = p.category_id AND c.is_active = 1 WHERE p.is_published = 1 AND (c.slug = ? OR c.parent_id IN (SELECT cp2.id FROM categories cp2 WHERE cp2.slug = ?))");
+            $s->execute([$collection['filter_value'], $collection['filter_value']]);
+            return (int)($s->fetch()['cnt'] ?? 0);
+        })(),
+        'brand' => (function () use ($pdo, $collection): int {
+            $s = $pdo->prepare("SELECT COUNT(*) AS cnt FROM products p INNER JOIN categories c ON c.id = p.category_id AND c.is_active = 1 INNER JOIN brands b ON b.id = p.brand_id WHERE p.is_published = 1 AND b.slug = ?");
+            $s->execute([$collection['filter_value']]);
+            return (int)($s->fetch()['cnt'] ?? 0);
+        })(),
+        'collection_type' => (function () use ($pdo, $collection): int {
+            $s = $pdo->prepare("SELECT COUNT(DISTINCT p.id) AS cnt FROM collection_products cp INNER JOIN collections col ON col.id = cp.collection_id INNER JOIN products p ON p.id = cp.product_id INNER JOIN categories c ON c.id = p.category_id AND c.is_active = 1 WHERE p.is_published = 1 AND col.collection_type = ?");
             $s->execute([$collection['filter_value']]);
             return (int)($s->fetch()['cnt'] ?? 0);
         })(),
@@ -499,7 +714,7 @@ function handlePublicRoute(PDO $pdo, string $route): void
         ")->fetchAll();
 
         $collectionsRows = $pdo->query("
-            SELECT id, name, slug, subtitle, filter_type, filter_value
+            SELECT id, name, short_name, slug, collection_type, subtitle, country, logo_url, image_url, display_style, filter_type, filter_value
             FROM collections
             WHERE is_active = 1
             ORDER BY sort_order ASC, name ASC
@@ -508,8 +723,14 @@ function handlePublicRoute(PDO $pdo, string $route): void
             return [
                 'id' => (int)$col['id'],
                 'name' => $col['name'],
+                'short_name' => $col['short_name'],
                 'slug' => $col['slug'],
+                'collection_type' => $col['collection_type'] ?? 'curated',
                 'subtitle' => $col['subtitle'],
+                'country' => $col['country'],
+                'logo_url' => $col['logo_url'],
+                'image_url' => $col['image_url'],
+                'display_style' => $col['display_style'] ?? 'cards',
                 'product_count' => getCollectionProductCount($pdo, $col),
             ];
         }, $collectionsRows);
@@ -631,10 +852,10 @@ function handlePublicRoute(PDO $pdo, string $route): void
         $banners = getActiveHeroBanners($pdo);
 
         $featuredStmt = $pdo->query(baseProductSelect() . " WHERE p.is_published = 1 AND p.is_featured = 1 ORDER BY p.created_at DESC, p.id DESC LIMIT 16");
-        $featuredProducts = array_map('formatProductRow', $featuredStmt->fetchAll());
+        $featuredProducts = attachProductExtras($pdo, array_map('formatProductRow', $featuredStmt->fetchAll()));
 
         $recentStmt = $pdo->query(baseProductSelect() . " WHERE p.is_published = 1 ORDER BY p.created_at DESC, p.id DESC LIMIT 16");
-        $recentProducts = array_map('formatProductRow', $recentStmt->fetchAll());
+        $recentProducts = attachProductExtras($pdo, array_map('formatProductRow', $recentStmt->fetchAll()));
 
         $clubsRows = $pdo->query("
             SELECT cl.*, COUNT(p.id) AS product_count
@@ -677,6 +898,9 @@ function handlePublicRoute(PDO $pdo, string $route): void
         ")->fetchAll();
         $collections = array_map(static function (array $col) use ($pdo): array {
             $col['id'] = (int)$col['id'];
+            $col['is_featured'] = (bool)$col['is_featured'];
+            $col['collection_type'] = $col['collection_type'] ?? 'curated';
+            $col['display_style'] = $col['display_style'] ?? 'cards';
             $col['product_count'] = getCollectionProductCount($pdo, $col);
             return $col;
         }, $collectionsRows);
@@ -690,6 +914,8 @@ function handlePublicRoute(PDO $pdo, string $route): void
 
         $formatSimple = static function (array $r): array {
             $r['id'] = (int)$r['id'];
+            $r['parent_id'] = isset($r['parent_id']) && $r['parent_id'] !== null ? (int)$r['parent_id'] : null;
+            $r['is_featured'] = isset($r['is_featured']) ? (bool)$r['is_featured'] : true;
             $r['product_count'] = (int)$r['product_count'];
             return $r;
         };
@@ -711,28 +937,40 @@ function handlePublicRoute(PDO $pdo, string $route): void
     // 4. All Products listing
     if ($route === '/products') {
         $idsRaw = isset($_GET['ids']) ? trim((string)$_GET['ids']) : '';
+        $catFilter = isset($_GET['category']) ? trim((string)$_GET['category']) : '';
+        $colFilter = isset($_GET['collection']) ? trim((string)$_GET['collection']) : '';
         $result = queryProducts($pdo, [
             'q' => isset($_GET['q']) ? trim((string)$_GET['q']) : '',
-            'category' => isset($_GET['category']) ? trim((string)$_GET['category']) : '',
+            'category' => $catFilter,
             'brand' => isset($_GET['brand']) ? trim((string)$_GET['brand']) : '',
             'club' => isset($_GET['club']) ? trim((string)$_GET['club']) : '',
+            'collection' => $colFilter,
             'entity_type' => isset($_GET['entity_type']) ? trim((string)$_GET['entity_type']) : '',
             'season' => isset($_GET['season']) ? trim((string)$_GET['season']) : '',
             'type' => isset($_GET['type']) ? trim((string)$_GET['type']) : '',
             'availability' => isset($_GET['availability']) ? trim((string)$_GET['availability']) : '',
             'min_price' => $_GET['min_price'] ?? '',
             'max_price' => $_GET['max_price'] ?? '',
+            'attrs' => is_array($_GET['attr'] ?? null) ? $_GET['attr'] : [],
             'sort' => isset($_GET['sort']) ? trim((string)$_GET['sort']) : 'newest',
             'page' => $_GET['page'] ?? 1,
             'limit' => $_GET['limit'] ?? 12,
             'ids' => $idsRaw !== '' ? explode(',', $idsRaw) : null,
         ]);
 
+        $facetScopeWhere = [];
+        $facetScopeParams = [];
+        if ($catFilter !== '') {
+            $facetScopeWhere[] = '(c.slug = ? OR c.parent_id IN (SELECT cp2.id FROM categories cp2 WHERE cp2.slug = ?))';
+            $facetScopeParams[] = $catFilter;
+            $facetScopeParams[] = $catFilter;
+        }
+
         sendJson([
             'ok' => true,
             'products' => $result['items'],
             'pagination' => $result['pagination'],
-            'facets' => getAvailableFacets($pdo),
+            'facets' => getAvailableFacets($pdo, $facetScopeWhere, $facetScopeParams, $catFilter !== '' ? $catFilter : null),
         ]);
     }
 
@@ -764,30 +1002,61 @@ function handlePublicRoute(PDO $pdo, string $route): void
             return $img;
         }, $imgStmt->fetchAll());
 
-        $attrStmt = $pdo->prepare("SELECT id, attribute_name, attribute_value FROM product_attributes WHERE product_id = ? ORDER BY sort_order ASC, id ASC");
+        $attrStmt = $pdo->prepare("
+            SELECT pa.id, pa.attribute_id, COALESCE(pa.attr_key, ad.attr_key) AS attr_key,
+                   pa.attribute_name, pa.attribute_value, COALESCE(pa.unit, ad.unit) AS unit,
+                   COALESCE(ad.data_type, 'text') AS data_type,
+                   COALESCE(pa.show_on_detail, 1) AS show_on_detail,
+                   COALESCE(pa.show_on_card, 0) AS show_on_card
+            FROM product_attributes pa
+            LEFT JOIN attribute_definitions ad ON ad.id = pa.attribute_id OR (pa.attr_key IS NOT NULL AND ad.attr_key = pa.attr_key)
+            WHERE pa.product_id = ?
+            ORDER BY pa.sort_order ASC, pa.id ASC
+        ");
         $attrStmt->execute([$pid]);
-        $attributes = $attrStmt->fetchAll();
+        $attributes = array_map(static function (array $a): array {
+            $a['id'] = (int)$a['id'];
+            $a['attribute_id'] = $a['attribute_id'] !== null ? (int)$a['attribute_id'] : null;
+            $a['show_on_detail'] = (bool)$a['show_on_detail'];
+            $a['show_on_card'] = (bool)$a['show_on_card'];
+            return $a;
+        }, $attrStmt->fetchAll());
 
-        $varStmt = $pdo->prepare("SELECT id, variant_group, variant_label, is_available, price_override FROM product_variants WHERE product_id = ? ORDER BY variant_group ASC, sort_order ASC, id ASC");
+        $varStmt = $pdo->prepare("SELECT id, variant_group, variant_label, sku, image_url, attribute_values_json, is_available, price_override FROM product_variants WHERE product_id = ? ORDER BY variant_group ASC, sort_order ASC, id ASC");
         $varStmt->execute([$pid]);
         $variants = array_map(static function (array $v): array {
             $v['id'] = (int)$v['id'];
             $v['is_available'] = (bool)$v['is_available'];
             $v['price_override'] = $v['price_override'] !== null ? (float)$v['price_override'] : null;
+            $v['attribute_values'] = !empty($v['attribute_values_json']) ? (json_decode((string)$v['attribute_values_json'], true) ?: null) : null;
+            unset($v['attribute_values_json']);
             return $v;
         }, $varStmt->fetchAll());
+
+        $colStmt = $pdo->prepare("
+            SELECT col.id, col.name, col.short_name, col.slug, col.collection_type, col.logo_url
+            FROM collection_products cp
+            INNER JOIN collections col ON col.id = cp.collection_id AND col.is_active = 1
+            WHERE cp.product_id = ?
+            ORDER BY col.sort_order ASC, col.name ASC
+        ");
+        $colStmt->execute([$pid]);
+        $productCollections = array_map(static function (array $c): array {
+            $c['id'] = (int)$c['id'];
+            return $c;
+        }, $colStmt->fetchAll());
 
         $relStmt = $pdo->prepare(
             baseProductSelect() . "
             WHERE p.is_published = 1 AND p.id <> ?
               AND (p.club_id = ? OR p.category_id = ?)
-            ORDER BY (p.club_id = ?) DESC, p.created_at DESC
+            ORDER BY (p.category_id = ?) DESC, (p.club_id = ?) DESC, p.created_at DESC
             LIMIT 4
         ");
         $clubId = $row['club_id'] ? (int)$row['club_id'] : -1;
         $catId = (int)$row['category_id'];
-        $relStmt->execute([$pid, $clubId, $catId, $clubId]);
-        $related = array_map('formatProductRow', $relStmt->fetchAll());
+        $relStmt->execute([$pid, $clubId, $catId, $catId, $clubId]);
+        $related = attachProductExtras($pdo, array_map('formatProductRow', $relStmt->fetchAll()));
 
         $settings = getLegacySiteSettings($pdo);
 
@@ -815,6 +1084,7 @@ function handlePublicRoute(PDO $pdo, string $route): void
         $product['images'] = $images;
         $product['attributes'] = $attributes;
         $product['variants'] = $variants;
+        $product['collections'] = $productCollections;
         $product['size_chart'] = $sizeChart;
 
         sendJson([
@@ -853,6 +1123,9 @@ function handlePublicRoute(PDO $pdo, string $route): void
         ")->fetchAll();
         $categories = array_map(static function (array $r): array {
             $r['id'] = (int)$r['id'];
+            $r['parent_id'] = isset($r['parent_id']) && $r['parent_id'] !== null ? (int)$r['parent_id'] : null;
+            $r['is_featured'] = isset($r['is_featured']) ? (bool)$r['is_featured'] : true;
+            $r['filter_config'] = !empty($r['filter_config_json']) ? (json_decode((string)$r['filter_config_json'], true) ?: null) : null;
             $r['product_count'] = (int)$r['product_count'];
             return $r;
         }, $rows);
@@ -876,7 +1149,24 @@ function handlePublicRoute(PDO $pdo, string $route): void
             sendError('Category not found.', 404);
         }
         $category['id'] = (int)$category['id'];
+        $category['parent_id'] = isset($category['parent_id']) && $category['parent_id'] !== null ? (int)$category['parent_id'] : null;
+        $category['filter_config'] = !empty($category['filter_config_json']) ? (json_decode((string)$category['filter_config_json'], true) ?: null) : null;
         $category['product_count'] = (int)$category['product_count'];
+
+        $subStmt = $pdo->prepare("
+            SELECT c.*, COUNT(p.id) AS product_count
+            FROM categories c
+            LEFT JOIN products p ON p.category_id = c.id AND p.is_published = 1
+            WHERE c.parent_id = ? AND c.is_active = 1
+            GROUP BY c.id
+            ORDER BY c.sort_order ASC, c.name ASC
+        ");
+        $subStmt->execute([$category['id']]);
+        $category['subcategories'] = array_map(static function (array $s): array {
+            $s['id'] = (int)$s['id'];
+            $s['product_count'] = (int)$s['product_count'];
+            return $s;
+        }, $subStmt->fetchAll());
 
         $result = queryProducts($pdo, [
             'q' => isset($_GET['q']) ? trim((string)$_GET['q']) : '',
@@ -884,11 +1174,13 @@ function handlePublicRoute(PDO $pdo, string $route): void
             'category' => $slug,
             'brand' => isset($_GET['brand']) ? trim((string)$_GET['brand']) : '',
             'club' => isset($_GET['club']) ? trim((string)$_GET['club']) : '',
+            'collection' => isset($_GET['collection']) ? trim((string)$_GET['collection']) : '',
             'season' => isset($_GET['season']) ? trim((string)$_GET['season']) : '',
             'type' => isset($_GET['type']) ? trim((string)$_GET['type']) : '',
             'availability' => isset($_GET['availability']) ? trim((string)$_GET['availability']) : '',
             'min_price' => $_GET['min_price'] ?? '',
             'max_price' => $_GET['max_price'] ?? '',
+            'attrs' => is_array($_GET['attr'] ?? null) ? $_GET['attr'] : [],
             'sort' => isset($_GET['sort']) ? trim((string)$_GET['sort']) : 'newest',
             'page' => $_GET['page'] ?? 1,
             'limit' => $_GET['limit'] ?? 12,
@@ -899,7 +1191,7 @@ function handlePublicRoute(PDO $pdo, string $route): void
             'category' => $category,
             'products' => $result['items'],
             'pagination' => $result['pagination'],
-            'facets' => getAvailableFacets($pdo, ['c.slug = ?'], [$slug]),
+            'facets' => getAvailableFacets($pdo, ['(c.slug = ? OR c.parent_id = ?)'], [$slug, $category['id']], $slug),
         ]);
     }
 
@@ -946,11 +1238,13 @@ function handlePublicRoute(PDO $pdo, string $route): void
             'brand' => $slug,
             'category' => isset($_GET['category']) ? trim((string)$_GET['category']) : '',
             'club' => isset($_GET['club']) ? trim((string)$_GET['club']) : '',
+            'collection' => isset($_GET['collection']) ? trim((string)$_GET['collection']) : '',
             'season' => isset($_GET['season']) ? trim((string)$_GET['season']) : '',
             'type' => isset($_GET['type']) ? trim((string)$_GET['type']) : '',
             'availability' => isset($_GET['availability']) ? trim((string)$_GET['availability']) : '',
             'min_price' => $_GET['min_price'] ?? '',
             'max_price' => $_GET['max_price'] ?? '',
+            'attrs' => is_array($_GET['attr'] ?? null) ? $_GET['attr'] : [],
             'sort' => isset($_GET['sort']) ? trim((string)$_GET['sort']) : 'newest',
             'page' => $_GET['page'] ?? 1,
             'limit' => $_GET['limit'] ?? 12,
@@ -961,7 +1255,7 @@ function handlePublicRoute(PDO $pdo, string $route): void
             'brand' => $brand,
             'products' => $result['items'],
             'pagination' => $result['pagination'],
-            'facets' => getAvailableFacets($pdo, ['b.slug = ?'], [$slug]),
+            'facets' => getAvailableFacets($pdo, ['b.slug = ?'], [$slug], isset($_GET['category']) ? trim((string)$_GET['category']) : null),
         ]);
     }
 
@@ -1031,6 +1325,7 @@ function handlePublicRoute(PDO $pdo, string $route): void
             'availability' => isset($_GET['availability']) ? trim((string)$_GET['availability']) : '',
             'min_price' => $_GET['min_price'] ?? '',
             'max_price' => $_GET['max_price'] ?? '',
+            'attrs' => is_array($_GET['attr'] ?? null) ? $_GET['attr'] : [],
             'sort' => isset($_GET['sort']) ? trim((string)$_GET['sort']) : 'newest',
             'page' => $_GET['page'] ?? 1,
             'limit' => $_GET['limit'] ?? 12,
@@ -1047,12 +1342,27 @@ function handlePublicRoute(PDO $pdo, string $route): void
 
     // 12. Collections list
     if ($route === '/collections') {
-        $rows = $pdo->query("SELECT * FROM collections WHERE is_active = 1 ORDER BY sort_order ASC, name ASC")->fetchAll();
+        $where = ['is_active = 1'];
+        $params = [];
+        if (!empty($_GET['collection_type'])) {
+            $where[] = 'collection_type = ?';
+            $params[] = trim((string)$_GET['collection_type']);
+        }
+        if (!empty($_GET['q'])) {
+            $q = '%' . trim((string)$_GET['q']) . '%';
+            $where[] = '(name LIKE ? OR short_name LIKE ? OR subtitle LIKE ? OR country LIKE ? OR description LIKE ?)';
+            array_push($params, $q, $q, $q, $q, $q);
+        }
+        $stmt = $pdo->prepare('SELECT * FROM collections WHERE ' . implode(' AND ', $where) . ' ORDER BY sort_order ASC, name ASC');
+        $stmt->execute($params);
         $collections = array_map(static function (array $col) use ($pdo): array {
             $col['id'] = (int)$col['id'];
+            $col['is_featured'] = (bool)$col['is_featured'];
+            $col['collection_type'] = $col['collection_type'] ?? 'curated';
+            $col['display_style'] = $col['display_style'] ?? 'cards';
             $col['product_count'] = getCollectionProductCount($pdo, $col);
             return $col;
-        }, $rows);
+        }, $stmt->fetchAll());
         sendJson(['ok' => true, 'collections' => $collections]);
     }
 
@@ -1066,6 +1376,9 @@ function handlePublicRoute(PDO $pdo, string $route): void
             sendError('Collection not found.', 404);
         }
         $collection['id'] = (int)$collection['id'];
+        $collection['is_featured'] = (bool)$collection['is_featured'];
+        $collection['collection_type'] = $collection['collection_type'] ?? 'curated';
+        $collection['display_style'] = $collection['display_style'] ?? 'cards';
         $collection['product_count'] = getCollectionProductCount($pdo, $collection);
 
         $filters = [
@@ -1079,6 +1392,7 @@ function handlePublicRoute(PDO $pdo, string $route): void
             'availability' => isset($_GET['availability']) ? trim((string)$_GET['availability']) : '',
             'min_price' => $_GET['min_price'] ?? '',
             'max_price' => $_GET['max_price'] ?? '',
+            'attrs' => is_array($_GET['attr'] ?? null) ? $_GET['attr'] : [],
             'sort' => isset($_GET['sort']) ? trim((string)$_GET['sort']) : 'newest',
             'page' => $_GET['page'] ?? 1,
             'limit' => $_GET['limit'] ?? 12,
@@ -1088,7 +1402,8 @@ function handlePublicRoute(PDO $pdo, string $route): void
         $scopeParams = [];
         if ($collection['filter_type'] === 'product_type' && $collection['filter_value']) {
             $filters['type'] = $collection['filter_value'];
-            $scopeWhere[] = 'p.product_type = ?';
+            $scopeWhere[] = '(p.product_type = ? OR EXISTS (SELECT 1 FROM product_attributes pa WHERE pa.product_id = p.id AND pa.attr_key = "product_type" AND pa.attribute_value = ?))';
+            $scopeParams[] = $collection['filter_value'];
             $scopeParams[] = $collection['filter_value'];
         } elseif ($collection['filter_type'] === 'entity_type' && $collection['filter_value']) {
             $filters['entity_type'] = $collection['filter_value'];
@@ -1098,8 +1413,18 @@ function handlePublicRoute(PDO $pdo, string $route): void
             $filters['category'] = $collection['filter_value'];
             $scopeWhere[] = 'c.slug = ?';
             $scopeParams[] = $collection['filter_value'];
+        } elseif ($collection['filter_type'] === 'brand' && $collection['filter_value']) {
+            $filters['brand'] = $collection['filter_value'];
+            $scopeWhere[] = 'b.slug = ?';
+            $scopeParams[] = $collection['filter_value'];
+        } elseif ($collection['filter_type'] === 'collection_type' && $collection['filter_value']) {
+            $filters['collection'] = $slug;
+            $scopeWhere[] = 'EXISTS (SELECT 1 FROM collection_products cp INNER JOIN collections col2 ON col2.id = cp.collection_id WHERE cp.product_id = p.id AND col2.collection_type = ?)';
+            $scopeParams[] = $collection['filter_value'];
         } else {
             $filters['collection_id'] = $collection['id'];
+            $scopeWhere[] = 'EXISTS (SELECT 1 FROM collection_products cp WHERE cp.collection_id = ? AND cp.product_id = p.id)';
+            $scopeParams[] = $collection['id'];
         }
 
         $result = queryProducts($pdo, $filters);
@@ -1109,7 +1434,7 @@ function handlePublicRoute(PDO $pdo, string $route): void
             'collection' => $collection,
             'products' => $result['items'],
             'pagination' => $result['pagination'],
-            'facets' => getAvailableFacets($pdo, $scopeWhere, $scopeParams),
+            'facets' => getAvailableFacets($pdo, $scopeWhere, $scopeParams, isset($_GET['category']) ? trim((string)$_GET['category']) : null),
         ]);
     }
 
@@ -1159,12 +1484,20 @@ function handlePublicRoute(PDO $pdo, string $route): void
 
         $suggestedClubs = $pdo->query("SELECT id, name, short_name, slug, logo_url, entity_type FROM clubs WHERE is_active = 1 AND entity_type = 'club' ORDER BY sort_order ASC LIMIT 6")->fetchAll();
         $suggestedCategories = $pdo->query("SELECT id, name, slug FROM categories WHERE is_active = 1 ORDER BY sort_order ASC LIMIT 4")->fetchAll();
+        $colStmt = $pdo->prepare("SELECT * FROM collections WHERE is_active = 1 AND (name LIKE ? OR short_name LIKE ? OR subtitle LIKE ? OR description LIKE ?) ORDER BY sort_order ASC LIMIT 12");
+        $colStmt->execute([$like, $like, $like, $like]);
+        $searchCollections = array_map(static function (array $r) use ($pdo): array {
+            $r['id'] = (int)$r['id'];
+            $r['product_count'] = getCollectionProductCount($pdo, $r);
+            return $r;
+        }, $colStmt->fetchAll());
 
         sendJson([
             'ok' => true,
             'query' => $q,
             'products' => $prodResult['items'],
             'clubs' => $clubs,
+            'collections' => $searchCollections,
             'categories' => $categories,
             'brands' => $brands,
             'suggestions' => ['clubs' => $suggestedClubs, 'categories' => $suggestedCategories],

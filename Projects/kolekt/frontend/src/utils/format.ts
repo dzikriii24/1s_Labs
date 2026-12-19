@@ -18,7 +18,9 @@ export interface WhatsAppOrderDetails {
   productName: string;
   pageUrl: string;
   clubName?: string | null;
+  collectionName?: string | null;
   brandName?: string | null;
+  categoryName?: string | null;
   season?: string | null;
   productType?: string | null;
   priceLabel?: string | null;
@@ -34,9 +36,10 @@ export function buildWhatsAppUrl(details: WhatsAppOrderDetails): string {
     `• Produk: ${details.productName}`,
   ];
 
-  if (details.clubName) lines.push(`• Klub/Tim: ${details.clubName}`);
+  if (details.categoryName) lines.push(`• Kategori: ${details.categoryName}`);
+  if (details.collectionName || details.clubName) lines.push(`• Koleksi: ${details.collectionName || details.clubName}`);
   if (details.brandName) lines.push(`• Brand: ${details.brandName}`);
-  if (details.season) lines.push(`• Musim: ${details.season}`);
+  if (details.season) lines.push(`• Edisi/Musim: ${details.season}`);
   if (details.productType) lines.push(`• Tipe: ${details.productType}`);
 
   if (details.selectedVariants && details.selectedVariants.length > 0) {
