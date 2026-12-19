@@ -1,9 +1,11 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { ArrowUpDown, Check, ChevronDown, Search, SlidersHorizontal, X } from 'lucide-react';
+import { SafeImage } from './SafeImage';
 import type { CatalogFacets } from '../types/catalog';
 
 export interface ActiveFilterState {
   q?: string;
+  entity_type?: string;
   category?: string;
   brand?: string;
   club?: string;
@@ -19,6 +21,7 @@ interface ProductFiltersProps {
   facets?: Partial<CatalogFacets>;
   onChange: (next: Partial<ActiveFilterState>) => void;
   onReset: () => void;
+  showEntityTabs?: boolean;
   showCategory?: boolean;
   showBrand?: boolean;
   showClub?: boolean;
@@ -30,6 +33,7 @@ interface FilterOption {
   value: string;
   label: string;
   count?: number;
+  logoUrl?: string | null;
 }
 
 interface PopoverSelectProps {
@@ -100,7 +104,14 @@ function PopoverSelect({
               : 'border-[#EAEAEA] bg-white text-[#525252] hover:border-[#D4D4D4] hover:text-[#171717]'
         }`}
       >
-        <span className="truncate max-w-[160px]">
+        {activeOption?.logoUrl && (
+          <img
+            src={activeOption.logoUrl}
+            alt=""
+            className="h-4 w-4 shrink-0 rounded-full bg-white object-contain p-0.5"
+          />
+        )}
+        <span className="max-w-[160px] truncate">
           {isSelected ? `${label}: ${activeOption?.label ?? value}` : label}
         </span>
         <ChevronDown
@@ -168,7 +179,18 @@ function PopoverSelect({
                         : 'text-[#525252] hover:bg-[#F8F8F8] hover:text-[#171717]'
                     }`}
                   >
-                    <span className="truncate">{opt.label}</span>
+                    <span className="flex min-w-0 items-center gap-2">
+                      {opt.logoUrl !== undefined && (
+                        <SafeImage
+                          src={opt.logoUrl ?? undefined}
+                          alt={opt.label}
+                          fallbackLabel={opt.label}
+                          fallbackVariant="crest"
+                          className="h-4 w-4 shrink-0 object-contain"
+                        />
+                      )}
+                      <span className="truncate">{opt.label}</span>
+                    </span>
                     <span className="flex shrink-0 items-center gap-1.5">
                       {typeof opt.count === 'number' && (
                         <span className="text-[11px] font-normal text-[#A3A3A3]">{opt.count}</span>
@@ -195,11 +217,18 @@ const SORT_OPTIONS = [
   { value: 'name_asc', label: 'Name: A – Z' },
 ];
 
+const PRICE_PRESETS = [
+  { label: 'All Prices', min: '', max: '' },
+  { label: 'Under Rp 1.5M', min: '', max: '1500000' },
+  { label: 'Rp 1.5M – 2M', min: '1500000', max: '2000000' },
+];
+
 export function ProductFilters({
   values,
   facets,
   onChange,
   onReset,
+  showEntityTabs = false,
   showCategory = false,
   showBrand = false,
   showClub = false,
@@ -245,11 +274,14 @@ export function ProductFilters({
     count: c.product_count,
   }));
 
-  const clubOptions: FilterOption[] = (facets?.clubs ?? []).map((cl) => ({
-    value: cl.slug,
-    label: cl.name,
-    count: cl.product_count,
-  }));
+  const clubOptions: FilterOption[] = (facets?.clubs ?? [])
+    .filter((cl) => !values.entity_type || cl.entity_type === values.entity_type)
+    .map((cl) => ({
+      value: cl.slug,
+      label: cl.name,
+      count: cl.product_count,
+      logoUrl: cl.logo_url ?? null,
+    }));
 
   const brandOptions: FilterOption[] = (facets?.brands ?? []).map((b) => ({
     value: b.slug,
@@ -260,15 +292,31 @@ export function ProductFilters({
   const seasonOptions: FilterOption[] = seasons.map((s) => ({ value: s, label: s }));
   const typeOptions: FilterOption[] = productTypes.map((t) => ({ value: t, label: t }));
 
+  // Entity type counts from club facets
+  const allClubProdCount = (facets?.clubs ?? []).reduce((sum, c) => sum + c.product_count, 0);
+  const clubProdCount = (facets?.clubs ?? [])
+    .filter((c) => c.entity_type === 'club')
+    .reduce((sum, c) => sum + c.product_count, 0);
+  const nationalProdCount = (facets?.clubs ?? [])
+    .filter((c) => c.entity_type === 'national_team')
+    .reduce((sum, c) => sum + c.product_count, 0);
+
   // Build removable active filter chips
   const activeChips: { key: keyof ActiveFilterState; label: string; clearPatch: Partial<ActiveFilterState> }[] = [];
   if (values.q) activeChips.push({ key: 'q', label: `"${values.q}"`, clearPatch: { q: '' } });
+  if (values.entity_type) {
+    activeChips.push({
+      key: 'entity_type',
+      label: values.entity_type === 'national_team' ? 'National Teams' : 'Football Clubs',
+      clearPatch: { entity_type: '', club: '' },
+    });
+  }
   if (values.category) {
     const label = categoryOptions.find((o) => o.value === values.category)?.label ?? values.category;
     activeChips.push({ key: 'category', label: `Category: ${label}`, clearPatch: { category: '' } });
   }
   if (values.club) {
-    const label = clubOptions.find((o) => o.value === values.club)?.label ?? values.club;
+    const label = (facets?.clubs ?? []).find((o) => o.slug === values.club)?.name ?? values.club;
     activeChips.push({ key: 'club', label: `Club: ${label}`, clearPatch: { club: '' } });
   }
   if (values.brand) {
@@ -282,7 +330,14 @@ export function ProductFilters({
     activeChips.push({ key: 'type', label: `Type: ${values.type}`, clearPatch: { type: '' } });
   }
   if (values.min_price || values.max_price) {
-    const range = `${values.min_price || '0'} – ${values.max_price || '∞'}`;
+    const matchedPreset = PRICE_PRESETS.find(
+      (p) => p.min === (values.min_price || '') && p.max === (values.max_price || '')
+    );
+    const range = matchedPreset
+      ? matchedPreset.label
+      : `${values.min_price ? `Rp ${Number(values.min_price).toLocaleString('id-ID')}` : '0'} – ${
+          values.max_price ? `Rp ${Number(values.max_price).toLocaleString('id-ID')}` : '∞'
+        }`;
     activeChips.push({
       key: 'min_price',
       label: `Price: ${range}`,
@@ -299,12 +354,52 @@ export function ProductFilters({
     typeOptions.length > 0 ||
     hasPriceData;
 
+  const activeEntityType = values.entity_type || '';
+  const hasPriceFilter = Boolean(values.min_price || values.max_price);
+
   return (
     <div className="mb-8 space-y-3 border-b border-[#EAEAEA] pb-5">
-      {/* Top Toolbar: Search + Mobile Filter Toggle + Item Count + Sort Popover */}
+      {/* Top Toolbar: Segmented Tabs or Search + Mobile Filter Toggle + Item Count + Sort Popover */}
       <div className="flex flex-wrap items-center justify-between gap-3">
         <div className="flex flex-1 flex-wrap items-center gap-2.5">
-          {showSearch && (
+          {showEntityTabs && (
+            <div
+              role="tablist"
+              aria-label="Filter by team scope"
+              className="inline-flex rounded-full border border-[#EAEAEA] bg-[#F8F8F8] p-1"
+            >
+              {[
+                { key: '', label: 'All Jerseys', count: allClubProdCount },
+                { key: 'club', label: 'Football Clubs', count: clubProdCount },
+                { key: 'national_team', label: 'National Teams', count: nationalProdCount },
+              ].map((tab) => {
+                const active = activeEntityType === tab.key;
+                return (
+                  <button
+                    key={tab.key || 'all'}
+                    type="button"
+                    role="tab"
+                    aria-selected={active}
+                    onClick={() => onChange({ entity_type: tab.key, club: '' })}
+                    className={`inline-flex items-center gap-1.5 rounded-full px-3.5 py-1.5 text-xs font-medium transition-all ${
+                      active
+                        ? 'bg-[#171717] text-white shadow-xs'
+                        : 'text-[#525252] hover:text-[#171717]'
+                    }`}
+                  >
+                    <span>{tab.label}</span>
+                    {tab.count > 0 && (
+                      <span className={`text-[11px] ${active ? 'text-white/75' : 'text-[#A3A3A3]'}`}>
+                        {tab.count}
+                      </span>
+                    )}
+                  </button>
+                );
+              })}
+            </div>
+          )}
+
+          {showSearch && !showEntityTabs && (
             <div className="relative w-full sm:max-w-xs">
               <Search className="pointer-events-none absolute left-3 top-1/2 h-3.5 w-3.5 -translate-y-1/2 text-[#A3A3A3]" />
               <input
@@ -327,7 +422,9 @@ export function ProductFilters({
               )}
             </div>
           )}
+        </div>
 
+        <div className="flex items-center gap-2">
           {hasAnyFacet && (
             <button
               type="button"
@@ -345,55 +442,55 @@ export function ProductFilters({
           )}
 
           {typeof totalCount === 'number' && (
-            <span className="text-xs font-medium text-[#737373]">
+            <span className="hidden text-xs font-medium text-[#737373] sm:inline">
               {totalCount} {totalCount === 1 ? 'product' : 'products'}
             </span>
           )}
-        </div>
 
-        {/* Custom Sort Dropdown */}
-        <div ref={sortRef} className="relative">
-          <button
-            type="button"
-            onClick={() => setSortOpen((prev) => !prev)}
-            aria-expanded={sortOpen}
-            aria-label="Sort products"
-            className="inline-flex h-9 items-center gap-2 rounded-full border border-[#EAEAEA] bg-white px-3.5 text-xs font-medium text-[#171717] transition-colors hover:border-[#D4D4D4]"
-          >
-            <ArrowUpDown className="h-3.5 w-3.5 text-[#737373]" />
-            <span>{currentSort.label}</span>
-            <ChevronDown
-              className={`h-3.5 w-3.5 text-[#A3A3A3] transition-transform duration-150 ${
-                sortOpen ? 'rotate-180' : ''
-              }`}
-            />
-          </button>
+          {/* Custom Sort Dropdown */}
+          <div ref={sortRef} className="relative">
+            <button
+              type="button"
+              onClick={() => setSortOpen((prev) => !prev)}
+              aria-expanded={sortOpen}
+              aria-label="Sort products"
+              className="inline-flex h-9 items-center gap-2 rounded-full border border-[#EAEAEA] bg-white px-3.5 text-xs font-medium text-[#171717] transition-colors hover:border-[#D4D4D4]"
+            >
+              <ArrowUpDown className="h-3.5 w-3.5 text-[#737373]" />
+              <span>{currentSort.label}</span>
+              <ChevronDown
+                className={`h-3.5 w-3.5 text-[#A3A3A3] transition-transform duration-150 ${
+                  sortOpen ? 'rotate-180' : ''
+                }`}
+              />
+            </button>
 
-          {sortOpen && (
-            <div className="absolute right-0 top-full z-30 mt-2 w-48 overflow-hidden rounded-xl border border-[#EAEAEA] bg-white p-1.5 shadow-lg">
-              {SORT_OPTIONS.map((opt) => {
-                const active = opt.value === currentSort.value;
-                return (
-                  <button
-                    key={opt.value}
-                    type="button"
-                    onClick={() => {
-                      onChange({ sort: opt.value });
-                      setSortOpen(false);
-                    }}
-                    className={`flex w-full items-center justify-between rounded-lg px-2.5 py-2 text-left text-xs transition-colors ${
-                      active
-                        ? 'bg-[#F8F8F8] font-semibold text-[#171717]'
-                        : 'text-[#525252] hover:bg-[#F8F8F8] hover:text-[#171717]'
-                    }`}
-                  >
-                    <span>{opt.label}</span>
-                    {active && <Check className="h-3.5 w-3.5 text-[#171717]" />}
-                  </button>
-                );
-              })}
-            </div>
-          )}
+            {sortOpen && (
+              <div className="absolute right-0 top-full z-30 mt-2 w-48 overflow-hidden rounded-xl border border-[#EAEAEA] bg-white p-1.5 shadow-lg">
+                {SORT_OPTIONS.map((opt) => {
+                  const active = opt.value === currentSort.value;
+                  return (
+                    <button
+                      key={opt.value}
+                      type="button"
+                      onClick={() => {
+                        onChange({ sort: opt.value });
+                        setSortOpen(false);
+                      }}
+                      className={`flex w-full items-center justify-between rounded-lg px-2.5 py-2 text-left text-xs transition-colors ${
+                        active
+                          ? 'bg-[#F8F8F8] font-semibold text-[#171717]'
+                          : 'text-[#525252] hover:bg-[#F8F8F8] hover:text-[#171717]'
+                      }`}
+                    >
+                      <span>{opt.label}</span>
+                      {active && <Check className="h-3.5 w-3.5 text-[#171717]" />}
+                    </button>
+                  );
+                })}
+              </div>
+            )}
+          </div>
         </div>
       </div>
 
@@ -460,24 +557,61 @@ export function ProductFilters({
               <button
                 type="button"
                 onClick={() => setPriceOpen((prev) => !prev)}
+                aria-expanded={priceOpen}
                 className={`inline-flex h-9 items-center gap-2 rounded-full border px-3.5 text-xs font-medium transition-all ${
-                  values.min_price || values.max_price
+                  hasPriceFilter
                     ? 'border-[#171717] bg-[#171717] text-white'
-                    : 'border-[#EAEAEA] bg-white text-[#525252] hover:border-[#D4D4D4] hover:text-[#171717]'
+                    : priceOpen
+                      ? 'border-[#171717] bg-white text-[#171717]'
+                      : 'border-[#EAEAEA] bg-white text-[#525252] hover:border-[#D4D4D4] hover:text-[#171717]'
                 }`}
               >
                 <span>Price</span>
-                <ChevronDown className="h-3.5 w-3.5 text-[#A3A3A3]" />
+                <ChevronDown
+                  className={`h-3.5 w-3.5 transition-transform duration-150 ${
+                    priceOpen ? 'rotate-180' : ''
+                  } ${hasPriceFilter ? 'text-white/80' : 'text-[#A3A3A3]'}`}
+                />
               </button>
+
               {priceOpen && (
-                <div className="absolute left-0 top-full z-30 mt-2 w-60 rounded-xl border border-[#EAEAEA] bg-white p-3 shadow-lg">
+                <div className="absolute left-0 top-full z-30 mt-2 w-64 rounded-xl border border-[#EAEAEA] bg-white p-3 shadow-lg">
                   <p className="mb-2 text-[11px] font-semibold uppercase tracking-wider text-[#737373]">
-                    Price Range
+                    Quick Price Range
+                  </p>
+                  <div className="mb-3 flex flex-wrap gap-1.5">
+                    {PRICE_PRESETS.map((preset) => {
+                      const active =
+                        (values.min_price || '') === preset.min &&
+                        (values.max_price || '') === preset.max;
+                      return (
+                        <button
+                          key={preset.label}
+                          type="button"
+                          onClick={() => {
+                            onChange({ min_price: preset.min, max_price: preset.max });
+                            setPriceOpen(false);
+                          }}
+                          className={`rounded-full border px-2.5 py-1 text-[11px] font-medium transition-colors ${
+                            active
+                              ? 'border-[#171717] bg-[#171717] text-white'
+                              : 'border-[#EAEAEA] bg-[#F8F8F8] text-[#525252] hover:border-[#171717] hover:text-[#171717]'
+                          }`}
+                        >
+                          {preset.label}
+                        </button>
+                      );
+                    })}
+                  </div>
+
+                  <p className="mb-1.5 text-[11px] font-semibold uppercase tracking-wider text-[#737373]">
+                    Custom (IDR)
                   </p>
                   <div className="flex items-center gap-2">
                     <input
                       type="number"
                       min={0}
+                      step={50000}
                       value={values.min_price || ''}
                       onChange={(e) => onChange({ min_price: e.target.value })}
                       placeholder="Min"
@@ -488,6 +622,7 @@ export function ProductFilters({
                     <input
                       type="number"
                       min={0}
+                      step={50000}
                       value={values.max_price || ''}
                       onChange={(e) => onChange({ max_price: e.target.value })}
                       placeholder="Max"
@@ -509,7 +644,7 @@ export function ProductFilters({
             <button
               key={chip.key}
               type="button"
-              onClick={() => onChange(chip.clearPatch)}
+              onClick={chip.clearPatch ? () => onChange(chip.clearPatch) : undefined}
               className="inline-flex items-center gap-1.5 rounded-full border border-[#EAEAEA] bg-[#F8F8F8] px-3 py-1 text-[11px] font-medium text-[#171717] transition-colors hover:border-[#171717] hover:bg-white"
             >
               <span>{chip.label}</span>

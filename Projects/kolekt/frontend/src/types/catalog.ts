@@ -158,6 +158,7 @@ export interface CatalogFacets {
     short_name: string | null;
     slug: string;
     entity_type: 'club' | 'national_team';
+    logo_url?: string | null;
     product_count: number;
   }[];
 }

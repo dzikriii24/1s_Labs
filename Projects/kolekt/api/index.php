@@ -284,7 +284,7 @@ function getAvailableFacets(PDO $pdo, array $scopeWhere = [], array $scopeParams
     ")->fetchAll();
 
     $clubs = $pdo->query("
-        SELECT cl.id, cl.name, cl.short_name, cl.slug, cl.entity_type, COUNT(p.id) AS product_count
+        SELECT cl.id, cl.name, cl.short_name, cl.slug, cl.entity_type, cl.logo_url, COUNT(p.id) AS product_count
         FROM clubs cl
         LEFT JOIN products p ON p.club_id = cl.id AND p.is_published = 1
         WHERE cl.is_active = 1
@@ -317,6 +317,7 @@ function getAvailableFacets(PDO $pdo, array $scopeWhere = [], array $scopeParams
             'short_name' => $r['short_name'],
             'slug' => $r['slug'],
             'entity_type' => $r['entity_type'],
+            'logo_url' => $r['logo_url'],
             'product_count' => (int)$r['product_count'],
         ], $clubs),
     ];
