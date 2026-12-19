@@ -52,6 +52,20 @@ export const catalogApi = {
     return fetchJson<NavigationPayload>('/navigation', signal);
   },
 
+  getHealth(signal?: AbortSignal) {
+    return fetchJson<{
+      ok: boolean;
+      counts: {
+        clubs: number;
+        national_teams: number;
+        categories: number;
+        brands: number;
+        collections: number;
+        products: number;
+      };
+    }>('/health', signal);
+  },
+
   getProducts(
     params: {
       q?: string;
