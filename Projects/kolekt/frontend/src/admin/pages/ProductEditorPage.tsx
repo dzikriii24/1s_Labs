@@ -2,9 +2,18 @@ import { useEffect, useState } from 'react';
 import { Link, useNavigate, useParams } from 'react-router-dom';
 import { ArrowDown, ArrowLeft, ArrowUp, ExternalLink, Plus, Star, Trash2 } from 'lucide-react';
 import { adminApi } from '../api';
-import type { AdminBrand, AdminCategory, AdminClub, AdminCollection, AdminSizeChart } from '../types';
+import type {
+  AdminBrand,
+  AdminCategory,
+  AdminClub,
+  AdminCollection,
+  AdminMasterOption,
+  AdminSizeChart,
+  MasterGroupKey,
+} from '../types';
 import {
   AdminLoading,
+  AdminModal,
   AdminPageHeader,
   btnDanger,
   btnPrimary,
@@ -42,6 +51,12 @@ interface VariantFormRow {
   price_override: string;
 }
 
+type QuickCreateTarget =
+  | { kind: 'category' }
+  | { kind: 'brand' }
+  | { kind: 'club' }
+  | { kind: 'master'; group: MasterGroupKey; fieldKey: 'product_type' | 'season' | 'stock_status' | 'condition_status' | 'authenticity_status'; title: string };
+
 export function ProductEditorPage() {
   const { id } = useParams();
   const isEdit = Boolean(id);
@@ -57,6 +72,22 @@ export function ProductEditorPage() {
   const [clubs, setClubs] = useState<AdminClub[]>([]);
   const [collections, setCollections] = useState<AdminCollection[]>([]);
   const [sizeCharts, setSizeCharts] = useState<AdminSizeChart[]>([]);
+  const [masters, setMasters] = useState<Record<MasterGroupKey, AdminMasterOption[]>>({
+    product_type: [],
+    season: [],
+    stock_status: [],
+    condition_status: [],
+    authenticity_status: [],
+    currency: [],
+    attribute_key: [],
+    size_preset: [],
+  });
+
+  // Inline Quick-Create Master Modal
+  const [quickCreate, setQuickCreate] = useState<QuickCreateTarget | null>(null);
+  const [qcLabel, setQcLabel] = useState('');
+  const [qcExtra, setQcExtra] = useState('');
+  const [qcSaving, setQcSaving] = useState(false);
 
   const [form, setForm] = useState({
     name: '',
@@ -75,8 +106,8 @@ export function ProductEditorPage() {
     price: '',
     currency: 'IDR',
     stock_status: 'Available',
-    condition_status: 'Brand New',
-    authenticity_status: 'Official Replica',
+    condition_status: 'New',
+    authenticity_status: 'Official Merchandise',
     external_url: '',
     whatsapp_number: '',
     seo_title: '',
@@ -98,23 +129,29 @@ export function ProductEditorPage() {
   const [collectionIds, setCollectionIds] = useState<number[]>([]);
 
   useEffect(() => {
-    Promise.all([
+    Promise.allSettled([
       adminApi.getCategories(),
       adminApi.getBrands(),
       adminApi.getClubs(),
       adminApi.getCollections(),
       adminApi.getSizeCharts(),
-    ]).then(([c, b, cl, col, sc]) => {
-      setCategories(c.categories);
-      setBrands(b.brands);
-      setClubs(cl.clubs);
-      setCollections(col.collections);
-      setSizeCharts(sc.size_charts);
-      if (!isEdit && c.categories[0]) {
-        setForm((prev) => ({ ...prev, category_id: prev.category_id || String(c.categories[0].id) }));
+      adminApi.getMasters(undefined, true),
+    ]).then(([c, b, cl, col, sc, m]) => {
+      if (c.status === 'fulfilled') {
+        setCategories(c.value.categories);
+        if (!isEdit && c.value.categories[0]) {
+          setForm((prev) => ({ ...prev, category_id: prev.category_id || String(c.value.categories[0].id) }));
+        }
+      } else {
+        toast('Unable to load Category master data.', 'error');
       }
+      if (b.status === 'fulfilled') setBrands(b.value.brands);
+      if (cl.status === 'fulfilled') setClubs(cl.value.clubs);
+      if (col.status === 'fulfilled') setCollections(col.value.collections);
+      if (sc.status === 'fulfilled') setSizeCharts(sc.value.size_charts);
+      if (m.status === 'fulfilled') setMasters(m.value.grouped);
     });
-  }, [isEdit]);
+  }, [isEdit, toast]);
 
   useEffect(() => {
     if (!isEdit || !id) return;
@@ -255,20 +292,129 @@ export function ProductEditorPage() {
     }
   };
 
+  const openQuickCreate = (target: QuickCreateTarget) => {
+    setQcLabel('');
+    setQcExtra(target.kind === 'club' ? 'club' : '');
+    setQuickCreate(target);
+  };
+
+  const handleQuickCreateSubmit = async () => {
+    if (!quickCreate || !qcLabel.trim()) return toast('Name is required.', 'error');
+    setQcSaving(true);
+    try {
+      if (quickCreate.kind === 'category') {
+        const res = await adminApi.createCategory({ name: qcLabel.trim(), description: qcExtra.trim() || null, is_active: true, is_featured: true });
+        const list = await adminApi.getCategories();
+        setCategories(list.categories);
+        setField('category_id', String(res.id));
+        toast(`Category "${qcLabel.trim()}" added.`);
+      } else if (quickCreate.kind === 'brand') {
+        const res = await adminApi.createBrand({ name: qcLabel.trim(), country: qcExtra.trim() || null, is_active: true, is_featured: true });
+        const list = await adminApi.getBrands();
+        setBrands(list.brands);
+        setField('brand_id', String(res.id));
+        toast(`Brand "${qcLabel.trim()}" added.`);
+      } else if (quickCreate.kind === 'club') {
+        const etype = qcExtra === 'national_team' ? 'national_team' : 'club';
+        const res = await adminApi.createClub({ name: qcLabel.trim(), short_name: qcLabel.trim(), entity_type: etype, is_active: true, is_featured: true });
+        const list = await adminApi.getClubs();
+        setClubs(list.clubs);
+        setField('club_id', String(res.id));
+        toast(`Added "${qcLabel.trim()}".`);
+      } else if (quickCreate.kind === 'master') {
+        const res = await adminApi.createMaster({
+          group_key: quickCreate.group,
+          label: qcLabel.trim(),
+          value: qcLabel.trim(),
+          is_active: true,
+        });
+        setMasters((prev) => ({
+          ...prev,
+          [quickCreate.group]: [...(prev[quickCreate.group] || []), res.option],
+        }));
+        setField(quickCreate.fieldKey, res.option.value);
+        toast(`Added "${res.option.label}" to master data.`);
+      }
+      setQuickCreate(null);
+    } catch (err) {
+      toast(err instanceof Error ? err.message : 'Failed to create master item.', 'error');
+    } finally {
+      setQcSaving(false);
+    }
+  };
+
+  const applySizePreset = (csvValues: string) => {
+    const labels = csvValues.split(',').map((s) => s.trim()).filter(Boolean);
+    if (labels.length === 0) return;
+    setVariants(
+      labels.map((lbl) => ({
+        variant_group: 'Size',
+        variant_label: lbl,
+        is_available: true,
+        price_override: '',
+      }))
+    );
+    toast(`Applied preset: ${labels.join(' / ')}`);
+  };
+
+  /** Renders a master Select with an optional fallback value (if a legacy record has a non-master value) + quick "+ New" button */
+  const renderMasterSelect = (
+    label: string,
+    fieldKey: 'product_type' | 'season' | 'stock_status' | 'condition_status' | 'authenticity_status',
+    group: MasterGroupKey,
+    placeholder: string
+  ) => {
+    const opts = masters[group] || [];
+    const current = form[fieldKey];
+    const hasCustom = Boolean(current) && !opts.some((o) => o.value === current);
+
+    return (
+      <div>
+        <div className="mb-1.5 flex items-center justify-between">
+          <label className="block text-xs font-medium text-[#171717]">{label}</label>
+          <button
+            type="button"
+            onClick={() => openQuickCreate({ kind: 'master', group, fieldKey, title: label })}
+            className="text-[11px] font-medium text-[#737373] hover:text-[#171717] hover:underline"
+          >
+            + New
+          </button>
+        </div>
+        <SelectInput value={current} onChange={(e) => setField(fieldKey, e.target.value)}>
+          <option value="">{placeholder}</option>
+          {hasCustom && <option value={current}>{current} (Current)</option>}
+          {opts.map((opt) => (
+            <option key={opt.id} value={opt.value}>{opt.label}</option>
+          ))}
+        </SelectInput>
+      </div>
+    );
+  };
+
   if (loading) return <AdminLoading label="Loading product..." />;
 
   const manualCollections = collections.filter((c) => c.filter_type === 'manual');
+  const currencyOpts = masters.currency.length > 0
+    ? masters.currency
+    : [
+        { id: -1, group_key: 'currency' as const, label: 'IDR', value: 'IDR', sort_order: 1, is_active: true },
+        { id: -2, group_key: 'currency' as const, label: 'USD', value: 'USD', sort_order: 2, is_active: true },
+        { id: -3, group_key: 'currency' as const, label: 'EUR', value: 'EUR', sort_order: 3, is_active: true },
+      ];
 
   return (
     <div>
       <AdminPageHeader
         title={isEdit ? form.name || 'Edit Product' : 'Add Product'}
-        description="Football-specific attributes are optional so this catalog supports any physical product type."
+        description="Every category, brand, club, kit type, season, status, and variant preset is backed by Master Data."
         actions={
           <>
             <Link to="/admin/products" className={btnSecondary}>
               <ArrowLeft className="h-3.5 w-3.5" />
               Back
+            </Link>
+            <Link to="/admin/masters" className={btnSecondary}>
+              Manage Master Data
             </Link>
             {isEdit && form.slug && (
               <a href={`/product/${form.slug}?preview=1`} target="_blank" rel="noopener noreferrer" className={btnSecondary}>
@@ -419,7 +565,7 @@ export function ProductEditorPage() {
 
           <SectionCard
             title="Dynamic Attributes & Specifications"
-            description="Supports jerseys (Fabric Technology, Fit), perfumes (Volume, Notes), or fashion (Material, Cut)."
+            description="Select attribute names from Master Data templates or enter custom specifications."
             actions={
               <button
                 type="button"
@@ -431,6 +577,28 @@ export function ProductEditorPage() {
               </button>
             }
           >
+            <datalist id="kolekt-master-attr-keys">
+              {masters.attribute_key.map((opt) => (
+                <option key={opt.id} value={opt.value} />
+              ))}
+            </datalist>
+
+            {masters.attribute_key.length > 0 && (
+              <div className="mb-3 flex flex-wrap items-center gap-1.5">
+                <span className="text-[11px] text-[#737373]">Quick add:</span>
+                {masters.attribute_key.slice(0, 6).map((opt) => (
+                  <button
+                    key={opt.id}
+                    type="button"
+                    onClick={() => setAttributes((p) => [...p, { attribute_name: opt.value, attribute_value: '' }])}
+                    className="rounded-md border border-[#EAEAEA] bg-[#F8F8F8] px-2 py-0.5 text-[11px] font-medium text-[#525252] hover:border-[#171717] hover:text-[#171717]"
+                  >
+                    + {opt.label}
+                  </button>
+                ))}
+              </div>
+            )}
+
             <div className="space-y-2">
               {attributes.length === 0 ? (
                 <p className="text-xs text-[#737373]">No custom attributes yet.</p>
@@ -438,6 +606,7 @@ export function ProductEditorPage() {
                 attributes.map((a, idx) => (
                   <div key={idx} className="flex items-center gap-2">
                     <TextInput
+                      list="kolekt-master-attr-keys"
                       value={a.attribute_name}
                       onChange={(e) => setAttributes((p) => p.map((r, i) => (i === idx ? { ...r, attribute_name: e.target.value } : r)))}
                       placeholder="Name (e.g. Fabric Technology)"
@@ -458,7 +627,7 @@ export function ProductEditorPage() {
 
           <SectionCard
             title="Variants & Sizes"
-            description="Configure selectable sizes, volumes, or editions with optional availability and price override."
+            description="Apply a Size Preset from Master Data or add custom sizes, volumes, or editions."
             actions={
               <button
                 type="button"
@@ -470,6 +639,22 @@ export function ProductEditorPage() {
               </button>
             }
           >
+            {masters.size_preset.length > 0 && (
+              <div className="mb-3 flex flex-wrap items-center gap-1.5">
+                <span className="text-[11px] text-[#737373]">Apply Master Preset:</span>
+                {masters.size_preset.map((p) => (
+                  <button
+                    key={p.id}
+                    type="button"
+                    onClick={() => applySizePreset(p.value)}
+                    className="rounded-md border border-[#EAEAEA] bg-[#F8F8F8] px-2.5 py-1 text-[11px] font-medium text-[#171717] hover:border-[#171717]"
+                  >
+                    {p.label}
+                  </button>
+                ))}
+              </div>
+            )}
+
             <div className="space-y-2">
               {variants.map((v, idx) => (
                 <div key={idx} className="grid grid-cols-12 items-center gap-2">
@@ -520,9 +705,9 @@ export function ProductEditorPage() {
           </SectionCard>
         </div>
 
-        {/* Side Column */}
+        {/* Side Column — All Connected to Master Data */}
         <div className="space-y-6 lg:col-span-4">
-          <SectionCard title="Status & Organization">
+          <SectionCard title="Status & Master Organization">
             <div className="space-y-4">
               <FormField label="Publication Status">
                 <SelectInput value={form.status} onChange={(e) => setField('status', e.target.value as 'published' | 'draft' | 'archived')}>
@@ -539,25 +724,65 @@ export function ProductEditorPage() {
                 onChange={(v) => setField('is_featured', v)}
               />
 
-              <FormField label="Category" required>
+              {/* Category Master */}
+              <div>
+                <div className="mb-1.5 flex items-center justify-between">
+                  <label className="block text-xs font-medium text-[#171717]">
+                    Category<span className="ml-0.5 text-red-500">*</span>
+                  </label>
+                  <div className="flex items-center gap-2">
+                    <Link to="/admin/categories" className="text-[11px] text-[#737373] hover:text-[#171717] hover:underline">
+                      Manage
+                    </Link>
+                    <button type="button" onClick={() => openQuickCreate({ kind: 'category' })} className="text-[11px] font-medium text-[#171717] hover:underline">
+                      + New
+                    </button>
+                  </div>
+                </div>
                 <SelectInput value={form.category_id} onChange={(e) => setField('category_id', e.target.value)}>
                   <option value="">Select category...</option>
                   {categories.map((c) => (
-                    <option key={c.id} value={c.id}>{c.name}</option>
+                    <option key={c.id} value={c.id}>
+                      {c.name}{!c.is_active ? ' (Disabled)' : ''}
+                    </option>
                   ))}
                 </SelectInput>
-              </FormField>
+              </div>
 
-              <FormField label="Brand / Manufacturer">
+              {/* Brand Master */}
+              <div>
+                <div className="mb-1.5 flex items-center justify-between">
+                  <label className="block text-xs font-medium text-[#171717]">Brand / Manufacturer</label>
+                  <div className="flex items-center gap-2">
+                    <Link to="/admin/brands" className="text-[11px] text-[#737373] hover:text-[#171717] hover:underline">
+                      Manage
+                    </Link>
+                    <button type="button" onClick={() => openQuickCreate({ kind: 'brand' })} className="text-[11px] font-medium text-[#171717] hover:underline">
+                      + New
+                    </button>
+                  </div>
+                </div>
                 <SelectInput value={form.brand_id} onChange={(e) => setField('brand_id', e.target.value)}>
                   <option value="">None</option>
                   {brands.map((b) => (
                     <option key={b.id} value={b.id}>{b.name}</option>
                   ))}
                 </SelectInput>
-              </FormField>
+              </div>
 
-              <FormField label="Club / National Team (optional)">
+              {/* Club Master */}
+              <div>
+                <div className="mb-1.5 flex items-center justify-between">
+                  <label className="block text-xs font-medium text-[#171717]">Club / National Team</label>
+                  <div className="flex items-center gap-2">
+                    <Link to="/admin/clubs" className="text-[11px] text-[#737373] hover:text-[#171717] hover:underline">
+                      Manage
+                    </Link>
+                    <button type="button" onClick={() => openQuickCreate({ kind: 'club' })} className="text-[11px] font-medium text-[#171717] hover:underline">
+                      + New
+                    </button>
+                  </div>
+                </div>
                 <SelectInput value={form.club_id} onChange={(e) => setField('club_id', e.target.value)}>
                   <option value="">None</option>
                   {clubs.map((c) => (
@@ -566,16 +791,23 @@ export function ProductEditorPage() {
                     </option>
                   ))}
                 </SelectInput>
-              </FormField>
+              </div>
 
-              <FormField label="Size Chart Override (optional)" hint="Leave empty to inherit from Brand → Category → Default.">
+              {/* Size Chart Master */}
+              <div>
+                <div className="mb-1.5 flex items-center justify-between">
+                  <label className="block text-xs font-medium text-[#171717]">Size Chart Override</label>
+                  <Link to="/admin/size-charts" className="text-[11px] text-[#737373] hover:text-[#171717] hover:underline">
+                    Manage
+                  </Link>
+                </div>
                 <SelectInput value={form.size_chart_id} onChange={(e) => setField('size_chart_id', e.target.value)}>
-                  <option value="">Inherit default chart</option>
+                  <option value="">Inherit (Brand → Category → Default)</option>
                   {sizeCharts.map((sc) => (
                     <option key={sc.id} value={sc.id}>{sc.name}</option>
                   ))}
                 </SelectInput>
-              </FormField>
+              </div>
 
               {manualCollections.length > 0 && (
                 <div>
@@ -601,7 +833,7 @@ export function ProductEditorPage() {
             </div>
           </SectionCard>
 
-          <SectionCard title="Pricing & Details">
+          <SectionCard title="Pricing & Master Status">
             <div className="space-y-4">
               <div className="grid grid-cols-3 gap-2">
                 <FormField label="Price" className="col-span-2">
@@ -609,35 +841,28 @@ export function ProductEditorPage() {
                 </FormField>
                 <FormField label="Currency">
                   <SelectInput value={form.currency} onChange={(e) => setField('currency', e.target.value)}>
-                    <option value="IDR">IDR</option>
-                    <option value="USD">USD</option>
-                    <option value="EUR">EUR</option>
+                    {currencyOpts.map((c) => (
+                      <option key={c.id} value={c.value}>{c.value}</option>
+                    ))}
                   </SelectInput>
                 </FormField>
               </div>
-              <FormField label="Availability">
-                <TextInput value={form.stock_status} onChange={(e) => setField('stock_status', e.target.value)} placeholder="Available / Pre-Order / Sold Out" />
-              </FormField>
-              <FormField label="Condition">
-                <TextInput value={form.condition_status} onChange={(e) => setField('condition_status', e.target.value)} placeholder="Brand New" />
-              </FormField>
-              <FormField label="Authenticity Status">
-                <TextInput value={form.authenticity_status} onChange={(e) => setField('authenticity_status', e.target.value)} placeholder="Official Replica" />
-              </FormField>
-              <FormField label="Badge (hidden by default)">
+
+              {renderMasterSelect('Availability', 'stock_status', 'stock_status', 'Select availability...')}
+              {renderMasterSelect('Condition', 'condition_status', 'condition_status', 'Select condition...')}
+              {renderMasterSelect('Authenticity Status', 'authenticity_status', 'authenticity_status', 'Select authenticity...')}
+
+              <FormField label="Badge (optional)">
                 <TextInput value={form.badge} onChange={(e) => setField('badge', e.target.value)} placeholder="Optional badge label" />
               </FormField>
             </div>
           </SectionCard>
 
-          <SectionCard title="Jersey & Optional Specs">
+          <SectionCard title="Kit / Master Specs">
             <div className="space-y-4">
-              <FormField label="Season">
-                <TextInput value={form.season} onChange={(e) => setField('season', e.target.value)} placeholder="2024/2025" />
-              </FormField>
-              <FormField label="Product / Kit Type">
-                <TextInput value={form.product_type} onChange={(e) => setField('product_type', e.target.value)} placeholder="Home Jersey" />
-              </FormField>
+              {renderMasterSelect('Product / Kit Type', 'product_type', 'product_type', 'Select product type...')}
+              {renderMasterSelect('Season / Era', 'season', 'season', 'Select season...')}
+
               <FormField label="Colorway">
                 <TextInput value={form.color} onChange={(e) => setField('color', e.target.value)} placeholder="Red / White" />
               </FormField>
@@ -660,6 +885,68 @@ export function ProductEditorPage() {
         onClose={() => setPickerOpen(false)}
         onSelect={(asset) => addImageRow(asset.url, asset.alt_text || form.name, asset.attribution || '')}
       />
+
+      {/* Inline Quick Create Master Item Modal */}
+      <AdminModal
+        open={quickCreate !== null}
+        title={
+          quickCreate?.kind === 'category'
+            ? 'Quick Add Category Master'
+            : quickCreate?.kind === 'brand'
+              ? 'Quick Add Brand Master'
+              : quickCreate?.kind === 'club'
+                ? 'Quick Add Club / National Team'
+                : `Add ${quickCreate?.title || 'Master Option'}`
+        }
+        onClose={() => setQuickCreate(null)}
+        size="sm"
+        footer={
+          <>
+            <button type="button" onClick={() => setQuickCreate(null)} className={btnSecondary}>Cancel</button>
+            <button type="button" disabled={qcSaving} onClick={handleQuickCreateSubmit} className={btnPrimary}>
+              {qcSaving ? 'Saving...' : 'Create & Select'}
+            </button>
+          </>
+        }
+      >
+        <div className="space-y-4">
+          <FormField label="Name / Label" required>
+            <TextInput
+              autoFocus
+              value={qcLabel}
+              onChange={(e) => setQcLabel(e.target.value)}
+              placeholder={
+                quickCreate?.kind === 'category'
+                  ? 'e.g. Goalkeeper Jerseys'
+                  : quickCreate?.kind === 'brand'
+                    ? 'e.g. Umbro'
+                    : quickCreate?.kind === 'club'
+                      ? 'e.g. AS Roma'
+                      : 'Enter option value...'
+              }
+            />
+          </FormField>
+
+          {quickCreate?.kind === 'category' && (
+            <FormField label="Short Description (optional)">
+              <TextInput value={qcExtra} onChange={(e) => setQcExtra(e.target.value)} />
+            </FormField>
+          )}
+          {quickCreate?.kind === 'brand' && (
+            <FormField label="Country (optional)">
+              <TextInput value={qcExtra} onChange={(e) => setQcExtra(e.target.value)} placeholder="e.g. England" />
+            </FormField>
+          )}
+          {quickCreate?.kind === 'club' && (
+            <FormField label="Type">
+              <SelectInput value={qcExtra || 'club'} onChange={(e) => setQcExtra(e.target.value)}>
+                <option value="club">Football Club</option>
+                <option value="national_team">National Team</option>
+              </SelectInput>
+            </FormField>
+          )}
+        </div>
+      </AdminModal>
     </div>
   );
 }

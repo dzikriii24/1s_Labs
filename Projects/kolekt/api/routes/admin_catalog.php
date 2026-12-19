@@ -1025,6 +1025,108 @@ function handleAdminCatalogRoute(PDO $pdo, array $admin, string $route, string $
         return true;
     }
 
+    // ------------------------------------------------------------------
+    // I. Master Data Options CRUD (Kit Types, Seasons, Statuses, etc.)
+    // ------------------------------------------------------------------
+    $masterGroups = [
+        'product_type', 'season', 'stock_status', 'condition_status',
+        'authenticity_status', 'currency', 'attribute_key', 'size_preset',
+    ];
+
+    if ($route === '/admin/masters') {
+        requirePermission($admin, 'products');
+        if ($method === 'GET') {
+            $group = isset($_GET['group']) ? trim((string)$_GET['group']) : '';
+            $onlyActive = ($_GET['active'] ?? '') === '1';
+            $where = ['1 = 1'];
+            $params = [];
+            if ($group !== '' && in_array($group, $masterGroups, true)) {
+                $where[] = 'group_key = ?';
+                $params[] = $group;
+            }
+            if ($onlyActive) {
+                $where[] = 'is_active = 1';
+            }
+            $stmt = $pdo->prepare('SELECT * FROM master_options WHERE ' . implode(' AND ', $where) . ' ORDER BY group_key ASC, sort_order ASC, label ASC');
+            $stmt->execute($params);
+            $options = array_map(static function (array $r): array {
+                $r['id'] = (int)$r['id'];
+                $r['sort_order'] = (int)$r['sort_order'];
+                $r['is_active'] = (bool)$r['is_active'];
+                return $r;
+            }, $stmt->fetchAll());
+
+            $grouped = [];
+            foreach ($masterGroups as $g) {
+                $grouped[$g] = [];
+            }
+            foreach ($options as $opt) {
+                $grouped[$opt['group_key']][] = $opt;
+            }
+
+            sendJson(['ok' => true, 'options' => $options, 'grouped' => $grouped]);
+        }
+        if ($method === 'POST') {
+            $body = readJsonBody();
+            $groupKey = trim((string)($body['group_key'] ?? ''));
+            $label = cleanString($body['label'] ?? null, 140);
+            $value = cleanString($body['value'] ?? $label, 255);
+            if (!in_array($groupKey, $masterGroups, true)) sendError('Invalid master group.', 400);
+            if (!$label || !$value) sendError('Label and value are required.', 400);
+
+            $chk = $pdo->prepare('SELECT id FROM master_options WHERE group_key = ? AND value = ? LIMIT 1');
+            $chk->execute([$groupKey, $value]);
+            if ($chk->fetch()) sendError('That option value already exists in this master group.', 409);
+
+            $maxSort = (int)$pdo->query("SELECT COALESCE(MAX(sort_order), 0) FROM master_options WHERE group_key = " . $pdo->quote($groupKey))->fetchColumn();
+            $stmt = $pdo->prepare('INSERT INTO master_options (group_key, label, value, sort_order, is_active) VALUES (?, ?, ?, ?, ?)');
+            $stmt->execute([
+                $groupKey, $label, $value,
+                isset($body['sort_order']) ? (int)$body['sort_order'] : ($maxSort + 1),
+                array_key_exists('is_active', $body) ? (!empty($body['is_active']) ? 1 : 0) : 1,
+            ]);
+            $newId = (int)$pdo->lastInsertId();
+            logActivity($pdo, $admin, 'master_created', 'master_option', (string)$newId, "Added {$groupKey} option '{$label}'");
+            sendJson([
+                'ok' => true,
+                'option' => [
+                    'id' => $newId,
+                    'group_key' => $groupKey,
+                    'label' => $label,
+                    'value' => $value,
+                    'sort_order' => isset($body['sort_order']) ? (int)$body['sort_order'] : ($maxSort + 1),
+                    'is_active' => true,
+                ],
+            ], 201);
+        }
+        return true;
+    }
+
+    if (preg_match('#^/admin/masters/(\d+)$#', $route, $m)) {
+        requirePermission($admin, 'products');
+        $id = (int)$m[1];
+        if ($method === 'PUT') {
+            $body = readJsonBody();
+            $label = cleanString($body['label'] ?? null, 140);
+            $value = cleanString($body['value'] ?? $label, 255);
+            if (!$label || !$value) sendError('Label and value are required.', 400);
+            $pdo->prepare('UPDATE master_options SET label = ?, value = ?, sort_order = ?, is_active = ? WHERE id = ?')->execute([
+                $label, $value,
+                (int)($body['sort_order'] ?? 0),
+                array_key_exists('is_active', $body) ? (!empty($body['is_active']) ? 1 : 0) : 1,
+                $id,
+            ]);
+            logActivity($pdo, $admin, 'master_updated', 'master_option', (string)$id, "Updated master option #{$id} ({$label})");
+            sendJson(['ok' => true]);
+        }
+        if ($method === 'DELETE') {
+            $pdo->prepare('DELETE FROM master_options WHERE id = ?')->execute([$id]);
+            logActivity($pdo, $admin, 'master_deleted', 'master_option', (string)$id, "Deleted master option #{$id}");
+            sendJson(['ok' => true]);
+        }
+        return true;
+    }
+
     return false;
 }
 

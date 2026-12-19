@@ -57,6 +57,7 @@ const SIDEBAR_GROUPS: NavGroup[] = [
       { to: '/admin/brands', label: 'Brands', icon: Award, perm: 'brands' },
       { to: '/admin/clubs', label: 'Clubs & Collections', icon: Users, perm: 'clubs' },
       { to: '/admin/size-charts', label: 'Size Charts', icon: Ruler, perm: 'size_charts' },
+      { to: '/admin/masters', label: 'Master Data', icon: Sliders, perm: 'products' },
     ],
   },
   {

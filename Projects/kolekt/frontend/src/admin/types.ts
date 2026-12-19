@@ -506,3 +506,22 @@ export interface ActivityLogRecord {
   ip_address: string | null;
   created_at: string;
 }
+
+export type MasterGroupKey =
+  | 'product_type'
+  | 'season'
+  | 'stock_status'
+  | 'condition_status'
+  | 'authenticity_status'
+  | 'currency'
+  | 'attribute_key'
+  | 'size_preset';
+
+export interface AdminMasterOption {
+  id: number;
+  group_key: MasterGroupKey;
+  label: string;
+  value: string;
+  sort_order: number;
+  is_active: boolean;
+}

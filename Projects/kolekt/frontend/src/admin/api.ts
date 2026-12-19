@@ -5,6 +5,7 @@ import type {
   AdminCategory,
   AdminClub,
   AdminCollection,
+  AdminMasterOption,
   AdminNavItem,
   AdminPageRecord,
   AdminProductRow,
@@ -12,6 +13,7 @@ import type {
   AdminUser,
   CmsConfigEntry,
   CmsConfigMap,
+  MasterGroupKey,
   MediaAsset,
   RevisionRecord,
 } from './types';
@@ -274,6 +276,17 @@ export const adminApi = {
     req<{ ok: true; usages: { resource: string; table: string; count: number }[] }>(`/media/${id}/usage`),
   deleteMedia: (id: number, force = false) =>
     req<{ ok: true }>(`/media/${id}${force ? '?force=1' : ''}`, { method: 'DELETE' }),
+
+  // Master Data Options
+  getMasters: (group?: MasterGroupKey, activeOnly = false) =>
+    req<{ ok: true; options: AdminMasterOption[]; grouped: Record<MasterGroupKey, AdminMasterOption[]> }>(
+      `/masters${qs({ group, active: activeOnly ? '1' : undefined })}`
+    ),
+  createMaster: (payload: { group_key: MasterGroupKey; label: string; value?: string; sort_order?: number; is_active?: boolean }) =>
+    req<{ ok: true; option: AdminMasterOption }>('/masters', { method: 'POST', body: JSON.stringify(payload) }),
+  updateMaster: (id: number, payload: { label: string; value?: string; sort_order?: number; is_active?: boolean }) =>
+    req<{ ok: true }>(`/masters/${id}`, { method: 'PUT', body: JSON.stringify(payload) }),
+  deleteMaster: (id: number) => req<{ ok: true }>(`/masters/${id}`, { method: 'DELETE' }),
 
   // Activity logs
   getActivity: (params: Record<string, string | number | undefined> = {}) =>
