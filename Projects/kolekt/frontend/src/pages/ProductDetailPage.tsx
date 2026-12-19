@@ -1,22 +1,25 @@
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import { Link, useParams } from 'react-router-dom';
-import { Check, ChevronRight, ExternalLink, MessageCircle, Share2, ShieldCheck } from 'lucide-react';
+import { Check, ChevronRight, ExternalLink, MessageCircle, Minus, Plus, Share2, ShieldCheck } from 'lucide-react';
 import { catalogApi } from '../services/api';
 import { useSeo } from '../hooks/useSeo';
 import { ProductGallery } from '../components/ProductGallery';
 import { ProductGrid } from '../components/ProductGrid';
 import { PageLoadingState } from '../components/LoadingState';
 import { EmptyState, ErrorState } from '../components/EmptyState';
-import { buildWhatsAppUrl, formatPrice, isValidExternalUrl } from '../utils/format';
+import { buildWhatsAppUrl, formatPrice, formatWhatsAppDisplay, isValidExternalUrl } from '../utils/format';
 import type { ProductDetail, ProductSummary, ProductVariant } from '../types/catalog';
+
+const COMPANY_WHATSAPP_FALLBACK = '6285156296580';
 
 export function ProductDetailPage() {
   const { slug = '' } = useParams();
 
   const [product, setProduct] = useState<ProductDetail | null>(null);
   const [related, setRelated] = useState<ProductSummary[]>([]);
-  const [defaultWhatsapp, setDefaultWhatsapp] = useState('');
+  const [defaultWhatsapp, setDefaultWhatsapp] = useState(COMPANY_WHATSAPP_FALLBACK);
   const [selectedVariants, setSelectedVariants] = useState<Record<string, ProductVariant>>({});
+  const [quantity, setQuantity] = useState(1);
   const [copied, setCopied] = useState(false);
   const [loading, setLoading] = useState(true);
   const [notFound, setNotFound] = useState(false);
@@ -39,8 +42,28 @@ export function ProductDetailPage() {
       .then((res) => {
         setProduct(res.product);
         setRelated(res.related_products);
-        setDefaultWhatsapp(res.default_whatsapp || '');
-        setSelectedVariants({});
+        setDefaultWhatsapp(res.default_whatsapp || COMPANY_WHATSAPP_FALLBACK);
+        setQuantity(1);
+
+        // Pre-select default available variant per group (prefer 'M' for Size)
+        const defaults: Record<string, ProductVariant> = {};
+        const groups = new Map<string, ProductVariant[]>();
+        for (const v of res.product.variants ?? []) {
+          const list = groups.get(v.variant_group) ?? [];
+          list.push(v);
+          groups.set(v.variant_group, list);
+        }
+        for (const [groupName, opts] of groups.entries()) {
+          const available = opts.filter((o) => o.is_available);
+          if (available.length > 0) {
+            const preferred =
+              groupName.toLowerCase() === 'size'
+                ? available.find((o) => o.variant_label.toUpperCase() === 'M') ?? available[0]
+                : available[0];
+            defaults[groupName] = preferred;
+          }
+        }
+        setSelectedVariants(defaults);
       })
       .catch((err) => {
         if (err.name === 'AbortError') return;
@@ -119,8 +142,25 @@ export function ProductDetailPage() {
   const activePriceOverride = Object.values(selectedVariants).find((v) => v.price_override !== null)?.price_override;
   const displayPrice = formatPrice(activePriceOverride ?? product.price, product.currency);
   const validExternal = isValidExternalUrl(product.external_url);
-  const whatsappNumber = (product.whatsapp_number || defaultWhatsapp || '').trim();
-  const hasWhatsapp = whatsappNumber.replace(/[^\d]/g, '').length >= 8;
+  const whatsappNumber = (product.whatsapp_number || defaultWhatsapp || COMPANY_WHATSAPP_FALLBACK).trim();
+
+  const selectedVariantPairs = Object.entries(selectedVariants).map(([group, opt]) => ({
+    group,
+    value: opt.variant_label,
+  }));
+
+  const whatsappUrl = buildWhatsAppUrl({
+    phone: whatsappNumber,
+    productName: product.name,
+    pageUrl: typeof window !== 'undefined' ? window.location.href : `https://kolekt.1slabs.my.id/product/${product.slug}`,
+    clubName: product.club?.name,
+    brandName: product.brand?.name,
+    season: product.season,
+    productType: product.product_type,
+    priceLabel: displayPrice,
+    selectedVariants: selectedVariantPairs,
+    quantity,
+  });
 
   // Build universal structured specs (combining standard fields present + dynamic product_attributes)
   const specRows: { label: string; value: string }[] = [];
@@ -197,16 +237,11 @@ export function ProductDetailPage() {
             {product.name}
           </h1>
 
-          {/* Badges (only when DB values exist) */}
-          {(product.badge || product.authenticity_status || product.stock_status) && (
+          {/* Verification & Stock info */}
+          {(product.authenticity_status || product.stock_status) && (
             <div className="mt-3.5 flex flex-wrap items-center gap-2">
-              {product.badge && (
-                <span className="rounded-md border border-[#EAEAEA] bg-[#F8F8F8] px-2.5 py-1 text-xs font-medium text-[#171717]">
-                  {product.badge}
-                </span>
-              )}
               {product.authenticity_status && (
-                <span className="inline-flex items-center gap-1 rounded-md border border-[#EAEAEA] bg-white px-2.5 py-1 text-xs font-medium text-[#525252]">
+                <span className="inline-flex items-center gap-1 rounded-md border border-[#EAEAEA] bg-[#F8F8F8] px-2.5 py-1 text-xs font-medium text-[#525252]">
                   <ShieldCheck className="h-3.5 w-3.5" />
                   {product.authenticity_status}
                 </span>
@@ -227,84 +262,118 @@ export function ProductDetailPage() {
             <p className="mt-5 text-sm leading-relaxed text-[#525252]">{product.description}</p>
           )}
 
-          {/* Dynamic Variants */}
-          {variantGroups.length > 0 && (
-            <div className="mt-7 space-y-5 border-t border-[#EAEAEA] pt-6">
-              {variantGroups.map(([groupName, options]) => (
-                <div key={groupName}>
+          {/* Dynamic Variants + Quantity Selector */}
+          <div className="mt-7 space-y-5 border-t border-[#EAEAEA] pt-6">
+            {variantGroups.map(([groupName, options]) => (
+              <div key={groupName}>
+                <div className="flex items-center justify-between">
                   <p className="text-xs font-semibold uppercase tracking-wider text-[#171717]">
                     {groupName}
                   </p>
-                  <div className="mt-2.5 flex flex-wrap gap-2">
-                    {options.map((opt) => {
-                      const isSelected = selectedVariants[groupName]?.id === opt.id;
-                      return (
-                        <button
-                          key={opt.id}
-                          type="button"
-                          disabled={!opt.is_available}
-                          onClick={() =>
-                            setSelectedVariants((prev) => ({
-                              ...prev,
-                              [groupName]: opt,
-                            }))
-                          }
-                          className={`rounded-lg border px-3.5 py-2 text-xs font-medium transition-colors ${
-                            isSelected
-                              ? 'border-[#171717] bg-[#171717] text-white'
-                              : opt.is_available
-                                ? 'border-[#EAEAEA] bg-white text-[#171717] hover:border-[#171717]'
-                                : 'cursor-not-allowed border-[#EAEAEA] bg-[#F8F8F8] text-[#A3A3A3] line-through'
-                          }`}
-                        >
-                          {opt.variant_label}
-                        </button>
-                      );
-                    })}
-                  </div>
+                  {selectedVariants[groupName] && (
+                    <span className="text-xs text-[#737373]">
+                      Selected: <strong className="font-medium text-[#171717]">{selectedVariants[groupName].variant_label}</strong>
+                    </span>
+                  )}
                 </div>
-              ))}
+                <div className="mt-2.5 flex flex-wrap gap-2">
+                  {options.map((opt) => {
+                    const isSelected = selectedVariants[groupName]?.id === opt.id;
+                    return (
+                      <button
+                        key={opt.id}
+                        type="button"
+                        disabled={!opt.is_available}
+                        onClick={() =>
+                          setSelectedVariants((prev) => ({
+                            ...prev,
+                            [groupName]: opt,
+                          }))
+                        }
+                        className={`min-w-[44px] rounded-lg border px-3.5 py-2 text-xs font-medium transition-colors ${
+                          isSelected
+                            ? 'border-[#171717] bg-[#171717] text-white'
+                            : opt.is_available
+                              ? 'border-[#EAEAEA] bg-white text-[#171717] hover:border-[#171717]'
+                              : 'cursor-not-allowed border-[#EAEAEA] bg-[#F8F8F8] text-[#A3A3A3] line-through'
+                        }`}
+                      >
+                        {opt.variant_label}
+                      </button>
+                    );
+                  })}
+                </div>
+              </div>
+            ))}
+
+            {/* Quantity Stepper */}
+            <div>
+              <p className="text-xs font-semibold uppercase tracking-wider text-[#171717]">
+                Quantity
+              </p>
+              <div className="mt-2.5 inline-flex items-center rounded-lg border border-[#EAEAEA] bg-white">
+                <button
+                  type="button"
+                  onClick={() => setQuantity((q) => Math.max(1, q - 1))}
+                  aria-label="Decrease quantity"
+                  className="flex h-9 w-9 items-center justify-center text-[#525252] transition-colors hover:bg-[#F8F8F8] hover:text-[#171717]"
+                >
+                  <Minus className="h-3.5 w-3.5" />
+                </button>
+                <span className="min-w-10 text-center text-xs font-semibold text-[#171717]">
+                  {quantity}
+                </span>
+                <button
+                  type="button"
+                  onClick={() => setQuantity((q) => Math.min(99, q + 1))}
+                  aria-label="Increase quantity"
+                  className="flex h-9 w-9 items-center justify-center text-[#525252] transition-colors hover:bg-[#F8F8F8] hover:text-[#171717]"
+                >
+                  <Plus className="h-3.5 w-3.5" />
+                </button>
+              </div>
             </div>
-          )}
+          </div>
 
-          {/* Primary Actions (External CTA or WhatsApp ONLY when configured) */}
-          <div className="mt-8 flex flex-wrap items-center gap-3">
-            {validExternal && (
+          {/* Primary Action: Direct Company WhatsApp Order */}
+          <div className="mt-8 space-y-3">
+            <div className="flex flex-wrap items-center gap-3">
               <a
-                href={product.external_url!}
+                href={whatsappUrl}
                 target="_blank"
                 rel="noopener noreferrer"
-                className="inline-flex flex-1 items-center justify-center gap-2 rounded-lg bg-[#171717] px-5 py-3 text-sm font-medium text-white transition-colors hover:bg-[#333333] sm:flex-none"
-              >
-                Visit Seller Page
-                <ExternalLink className="h-4 w-4" />
-              </a>
-            )}
-
-            {hasWhatsapp && (
-              <a
-                href={buildWhatsAppUrl(whatsappNumber, product.name, window.location.href)}
-                target="_blank"
-                rel="noopener noreferrer"
-                className={`inline-flex flex-1 items-center justify-center gap-2 rounded-lg px-5 py-3 text-sm font-medium transition-colors sm:flex-none ${
-                  validExternal
-                    ? 'border border-[#171717] bg-white text-[#171717] hover:bg-[#F8F8F8]'
-                    : 'bg-[#171717] text-white hover:bg-[#333333]'
-                }`}
+                className="inline-flex flex-1 items-center justify-center gap-2 rounded-lg bg-[#171717] px-6 py-3.5 text-sm font-medium text-white transition-colors hover:bg-[#333333] sm:flex-initial sm:min-w-[240px]"
               >
                 <MessageCircle className="h-4 w-4" />
-                Inquire via WhatsApp
+                Order via WhatsApp
               </a>
-            )}
 
-            <button
-              type="button"
-              onClick={handleShare}
-              className="inline-flex items-center justify-center gap-2 rounded-lg border border-[#EAEAEA] bg-white px-4 py-3 text-sm font-medium text-[#171717] transition-colors hover:border-[#171717]"
-            >
-              {copied ? <Check className="h-4 w-4" /> : <Share2 className="h-4 w-4" />}
-              {copied ? 'Link Copied' : 'Share'}
-            </button>
+              <button
+                type="button"
+                onClick={handleShare}
+                className="inline-flex items-center justify-center gap-2 rounded-lg border border-[#EAEAEA] bg-white px-4 py-3.5 text-sm font-medium text-[#171717] transition-colors hover:border-[#171717]"
+              >
+                {copied ? <Check className="h-4 w-4" /> : <Share2 className="h-4 w-4" />}
+                {copied ? 'Link Copied' : 'Share'}
+              </button>
+            </div>
+
+            <div className="flex flex-wrap items-center justify-between gap-2 text-xs text-[#737373]">
+              <span>
+                Direct order to KOLEKT (1sLabs) WhatsApp · {formatWhatsAppDisplay(whatsappNumber)}
+              </span>
+              {validExternal && (
+                <a
+                  href={product.external_url!}
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  className="inline-flex items-center gap-1 font-medium text-[#525252] hover:text-[#171717] hover:underline"
+                >
+                  Official Reference
+                  <ExternalLink className="h-3 w-3" />
+                </a>
+              )}
+            </div>
           </div>
 
           {/* Dynamic Product Specifications / Attributes */}
@@ -339,4 +408,3 @@ export function ProductDetailPage() {
     </div>
   );
 }
-

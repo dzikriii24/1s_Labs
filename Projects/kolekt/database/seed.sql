@@ -21,7 +21,7 @@ INSERT INTO site_settings (setting_key, setting_value) VALUES
   ('hero_cta_url', '/products'),
   ('hero_image_url', '/images/hero-editorial.jpg'),
   ('contact_email', 'hello@1slabs.my.id'),
-  ('contact_whatsapp', ''),
+  ('contact_whatsapp', '6285156296580'),
   ('contact_instagram', 'https://instagram.com/1slabs'),
   ('contact_website', 'https://1slabs.my.id'),
   ('contact_location', 'Indonesia')
