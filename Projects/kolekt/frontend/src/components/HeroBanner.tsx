@@ -82,14 +82,14 @@ export function HeroBanner({ settings, slides }: HeroBannerProps) {
                 alt={slide.headline}
                 loading={idx === 0 ? 'eager' : 'lazy'}
                 fallbackVariant="banner"
-                className="h-full w-full object-cover object-[70%_center] sm:object-center"
+                className="h-full w-full object-cover object-[center_20%]"
               />
             </div>
           );
         })}
 
         {/* Subtle dark gradient scrim for crisp text legibility without flat color blocks */}
-        <div className="pointer-events-none absolute inset-0 bg-gradient-to-r from-black/75 via-black/45 to-black/15" />
+        <div className="pointer-events-none absolute inset-0 bg-gradient-to-r from-black/85 via-black/50 to-black/15" />
         <div className="pointer-events-none absolute inset-0 bg-gradient-to-t from-black/45 via-transparent to-black/10" />
 
         {/* Editorial text only (no colored buttons) */}
