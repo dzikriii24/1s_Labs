@@ -90,6 +90,10 @@ export function AdminLayout({ children }: { children: ReactNode }) {
   const [previewOpen, setPreviewOpen] = useState(false);
   const [publishingAll, setPublishingAll] = useState(false);
 
+  const isStudio = ['/admin/pages', '/admin/homepage', '/admin/navigation', '/admin/banners', '/admin/media'].some(
+    (p) => location.pathname === p || location.pathname.startsWith(`${p}/`)
+  );
+
   const crumbs = location.pathname
     .replace(/^\/admin\/?/, '')
     .split('/')
@@ -119,14 +123,14 @@ export function AdminLayout({ children }: { children: ReactNode }) {
   };
 
   const renderNav = () => (
-    <nav className="flex-1 overflow-y-auto px-3 py-4">
-      <div className="space-y-5">
+    <nav className="min-h-0 flex-1 overflow-y-auto px-3 py-3">
+      <div className="space-y-4">
         {SIDEBAR_GROUPS.map((group) => {
           const visibleItems = group.items.filter((i) => !i.perm || can(i.perm));
           if (visibleItems.length === 0) return null;
           return (
             <div key={group.label}>
-              <p className="mb-1.5 px-2.5 text-[10px] font-semibold uppercase tracking-[0.12em] text-[#A3A3A3]">
+              <p className="mb-1 px-2.5 text-[10px] font-semibold uppercase tracking-[0.12em] text-[#A3A3A3]">
                 {group.label}
               </p>
               <ul className="space-y-0.5">
@@ -139,7 +143,7 @@ export function AdminLayout({ children }: { children: ReactNode }) {
                         end={item.end}
                         onClick={() => setSidebarOpen(false)}
                         className={({ isActive }) =>
-                          `flex items-center gap-2.5 rounded-lg px-2.5 py-2 text-xs font-medium transition-colors ${
+                          `flex items-center gap-2.5 rounded-lg px-2.5 py-1.5 text-xs font-medium transition-colors ${
                             isActive
                               ? 'bg-[#171717] text-white'
                               : 'text-[#525252] hover:bg-[#F3F3F3] hover:text-[#171717]'
@@ -231,8 +235,8 @@ export function AdminLayout({ children }: { children: ReactNode }) {
       )}
 
       {/* Main Content Area */}
-      <div className="flex min-w-0 flex-1 flex-col">
-        <header className="sticky top-0 z-30 flex h-14 items-center justify-between gap-3 border-b border-[#EAEAEA] bg-white/95 px-4 backdrop-blur-xs sm:px-6">
+      <div className={`flex min-w-0 flex-1 flex-col ${isStudio ? 'h-screen overflow-hidden' : ''}`}>
+        <header className="sticky top-0 z-30 flex h-14 shrink-0 items-center justify-between gap-3 border-b border-[#EAEAEA] bg-white/95 px-4 backdrop-blur-xs sm:px-6">
           <div className="flex min-w-0 items-center gap-3">
             <button
               type="button"
@@ -291,7 +295,15 @@ export function AdminLayout({ children }: { children: ReactNode }) {
           </div>
         </header>
 
-        <main className="mx-auto w-full max-w-[1280px] flex-1 p-4 sm:p-6 lg:p-8">{children}</main>
+        <main
+          className={
+            isStudio
+              ? 'flex min-h-0 w-full flex-1 flex-col overflow-hidden'
+              : 'mx-auto w-full max-w-[1280px] flex-1 p-4 sm:p-6 lg:p-8'
+          }
+        >
+          {children}
+        </main>
       </div>
 
       <PreviewDrawer open={previewOpen} onClose={() => setPreviewOpen(false)} />

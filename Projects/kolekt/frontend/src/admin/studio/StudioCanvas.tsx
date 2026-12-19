@@ -1,4 +1,4 @@
-import type { ReactNode } from 'react';
+import { useEffect, useRef, useState, type ReactNode } from 'react';
 import { ArrowDown, ArrowUp, ChevronRight, Eye, EyeOff, MessageCircle, Ruler, Settings2, Share2, ShieldCheck } from 'lucide-react';
 import { CmsOverrideProvider, useCms } from '../../contexts/SettingsContext';
 import { HeroBanner } from '../../components/HeroBanner';
@@ -43,6 +43,7 @@ export type StudioPageKey =
 interface StudioCanvasProps {
   activePageKey: StudioPageKey;
   viewport: 'desktop' | 'tablet' | 'mobile';
+  zoomMode: 'fit' | 'actual';
   target: StudioTarget | null;
   onSelectTarget: (t: StudioTarget) => void;
   homeData: HomePayload | null;
@@ -133,6 +134,7 @@ function BlockWrapper({
 export function StudioCanvas({
   activePageKey,
   viewport,
+  zoomMode,
   target,
   onSelectTarget,
   homeData,
@@ -148,6 +150,42 @@ export function StudioCanvas({
   onToggleSection,
 }: StudioCanvasProps) {
   const baseCms = useCms();
+  const scrollContainerRef = useRef<HTMLDivElement>(null);
+  const innerCanvasRef = useRef<HTMLDivElement>(null);
+  const [containerWidth, setContainerWidth] = useState(960);
+  const [canvasHeight, setCanvasHeight] = useState(900);
+
+  const targetLogicalWidth = viewport === 'mobile' ? 390 : viewport === 'tablet' ? 768 : 1280;
+
+  useEffect(() => {
+    const el = scrollContainerRef.current;
+    if (!el || typeof ResizeObserver === 'undefined') return;
+    const ro = new ResizeObserver((entries) => {
+      for (const entry of entries) {
+        setContainerWidth(entry.contentRect.width);
+      }
+    });
+    ro.observe(el);
+    return () => ro.disconnect();
+  }, []);
+
+  useEffect(() => {
+    const el = innerCanvasRef.current;
+    if (!el || typeof ResizeObserver === 'undefined') return;
+    const ro = new ResizeObserver((entries) => {
+      for (const entry of entries) {
+        setCanvasHeight(entry.contentRect.height);
+      }
+    });
+    ro.observe(el);
+    return () => ro.disconnect();
+  }, [activePageKey, viewport, sections, pages, banners]);
+
+  const availableWidth = Math.max(280, containerWidth - 32);
+  const scale =
+    zoomMode === 'fit' && availableWidth < targetLogicalWidth
+      ? Math.max(0.32, availableWidth / targetLogicalWidth)
+      : 1;
 
   const previewPagesMap = { ...baseCms.pages };
   for (const p of pages) {
@@ -170,12 +208,6 @@ export function StudioCanvas({
   }
 
   const publicNavTree = buildPublicNavTree(navItems);
-  const widthClass =
-    viewport === 'mobile'
-      ? 'w-[390px]'
-      : viewport === 'tablet'
-        ? 'w-[768px]'
-        : 'w-full';
 
   // Ensure selected banner slide appears first if it's currently being edited
   const activeSlides = banners
@@ -618,21 +650,35 @@ export function StudioCanvas({
         pages: previewPagesMap,
       }}
     >
-      <div className="flex flex-1 justify-center overflow-auto bg-[#F0F0F0] p-3 sm:p-5">
+      <div
+        ref={scrollContainerRef}
+        className="min-h-0 min-w-0 flex-1 overflow-auto bg-[#EFEFEF] p-4"
+      >
         <div
-          onClickCapture={(e) => {
-            // Prevent Link/<a> elements inside preview canvas from navigating away from Studio
-            const anchor = (e.target as HTMLElement).closest('a');
-            if (anchor) {
-              e.preventDefault();
-            }
-          }}
-          className={`flex min-h-full flex-col overflow-hidden rounded-xl border border-[#DCDCDC] bg-white shadow-sm transition-all duration-200 ${widthClass}`}
+          className="mx-auto"
           style={{
-            backgroundColor: baseCms.theme.bg_color || '#FFFFFF',
-            color: baseCms.theme.text_primary_color || '#171717',
+            width: `${Math.round(targetLogicalWidth * scale)}px`,
+            height: scale < 1 ? `${Math.round(canvasHeight * scale)}px` : 'auto',
           }}
         >
+          <div
+            ref={innerCanvasRef}
+            onClickCapture={(e) => {
+              // Prevent Link/<a> elements inside preview canvas from navigating away from Studio
+              const anchor = (e.target as HTMLElement).closest('a');
+              if (anchor) {
+                e.preventDefault();
+              }
+            }}
+            className="flex flex-col overflow-hidden rounded-xl border border-[#DCDCDC] bg-white shadow-sm"
+            style={{
+              width: `${targetLogicalWidth}px`,
+              transform: scale < 1 ? `scale(${scale})` : undefined,
+              transformOrigin: 'top left',
+              backgroundColor: baseCms.theme.bg_color || '#FFFFFF',
+              color: baseCms.theme.text_primary_color || '#171717',
+            }}
+          >
           {/* Live Interactive Navbar Preview */}
           <BlockWrapper
             label="Navbar & Menu"
@@ -702,6 +748,7 @@ export function StudioCanvas({
           >
             <Footer />
           </BlockWrapper>
+          </div>
         </div>
       </div>
     </CmsOverrideProvider>

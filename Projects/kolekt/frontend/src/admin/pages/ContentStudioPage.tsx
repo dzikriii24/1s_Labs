@@ -12,6 +12,8 @@ import {
   LayoutList,
   Monitor,
   Navigation,
+  PanelLeft,
+  PanelRight,
   Plus,
   Smartphone,
   Tablet,
@@ -76,6 +78,9 @@ export function ContentStudioPage({ defaultTab }: { defaultTab?: LeftTab }) {
     initialTab === 'pages' ? 'about' : 'home'
   );
   const [viewport, setViewport] = useState<'desktop' | 'tablet' | 'mobile'>('desktop');
+  const [zoomMode, setZoomMode] = useState<'fit' | 'actual'>('fit');
+  const [showLeftPanel, setShowLeftPanel] = useState(true);
+  const [showRightPanel, setShowRightPanel] = useState(true);
   const [target, setTarget] = useState<StudioTarget | null>(null);
 
   const [loading, setLoading] = useState(true);
@@ -180,18 +185,12 @@ export function ContentStudioPage({ defaultTab }: { defaultTab?: LeftTab }) {
     loadAll();
   }, [loadAll]);
 
+  const tabParam = searchParams.get('tab') as LeftTab | null;
   useEffect(() => {
-    const t = searchParams.get('tab') as LeftTab | null;
-    if (t) {
-      setLeftTab(t);
-      if (t === 'banners' && banners[0]) {
-        setActivePageKey('home');
-        setTarget({ kind: 'banner', bannerId: banners[0].id });
-      } else if (t === 'nav' && navItems[0]) {
-        setTarget({ kind: 'navbar', itemId: navItems[0].id });
-      }
+    if (tabParam) {
+      setLeftTab(tabParam);
     }
-  }, [searchParams, banners, navItems]);
+  }, [tabParam]);
 
   // Draft & Publish Handlers for Config Keys
   const handleSaveDraftAll = async () => {
@@ -423,15 +422,25 @@ export function ContentStudioPage({ defaultTab }: { defaultTab?: LeftTab }) {
           : `/${activePageKey}`;
 
   return (
-    <div className="-m-4 flex h-[calc(100vh-3.5rem)] flex-col overflow-hidden bg-white sm:-m-6 lg:-m-8">
+    <div className="flex min-h-0 flex-1 flex-col overflow-hidden bg-white">
       {/* Studio Top Bar */}
-      <div className="flex h-13 shrink-0 flex-wrap items-center justify-between gap-2 border-b border-[#EAEAEA] bg-white px-4">
-        <div className="flex items-center gap-2.5">
+      <div className="flex shrink-0 flex-wrap items-center justify-between gap-2 border-b border-[#EAEAEA] bg-white px-3 py-2 sm:px-4">
+        <div className="flex items-center gap-2">
+          <button
+            type="button"
+            onClick={() => setShowLeftPanel((v) => !v)}
+            title={showLeftPanel ? 'Hide layers panel' : 'Show layers panel'}
+            className={`hidden h-8 w-8 items-center justify-center rounded-lg border transition-colors lg:flex ${
+              showLeftPanel ? 'border-[#171717] bg-[#F8F8F8] text-[#171717]' : 'border-[#EAEAEA] text-[#737373]'
+            }`}
+          >
+            <PanelLeft className="h-3.5 w-3.5" />
+          </button>
           <span className="text-xs font-semibold text-[#171717]">Visual Studio</span>
           <SelectInput
             value={activePageKey}
             onChange={(e) => switchPage(e.target.value)}
-            className="h-8 w-48 bg-[#F8F8F8] font-medium"
+            className="h-8 w-44 bg-[#F8F8F8] font-medium sm:w-52"
           >
             <option value="home">Page: Homepage (/)</option>
             <option value="product-detail">Template: Product Detail</option>
@@ -446,31 +455,50 @@ export function ContentStudioPage({ defaultTab }: { defaultTab?: LeftTab }) {
               <option key={p.id} value={p.slug}>Custom: {p.title} (/page/{p.slug})</option>
             ))}
           </SelectInput>
-          {dirtyConfigs && <StatusBadge tone="amber">Unsaved Layout Edits</StatusBadge>}
+          {dirtyConfigs && <StatusBadge tone="amber">Unsaved Edits</StatusBadge>}
         </div>
 
-        {/* Responsive Viewport Switcher */}
-        <div className="hidden items-center gap-0.5 rounded-lg border border-[#EAEAEA] bg-[#F8F8F8] p-0.5 md:flex">
-          {[
-            { id: 'desktop' as const, icon: Monitor, label: 'Desktop' },
-            { id: 'tablet' as const, icon: Tablet, label: 'Tablet' },
-            { id: 'mobile' as const, icon: Smartphone, label: 'Mobile' },
-          ].map((v) => {
-            const Icon = v.icon;
-            return (
-              <button
-                key={v.id}
-                type="button"
-                onClick={() => setViewport(v.id)}
-                title={v.label}
-                className={`flex h-7 items-center gap-1 rounded-md px-2 text-[11px] font-medium ${
-                  viewport === v.id ? 'bg-white text-[#171717] shadow-xs' : 'text-[#737373] hover:text-[#171717]'
-                }`}
-              >
-                <Icon className="h-3.5 w-3.5" />
-              </button>
-            );
-          })}
+        {/* Responsive Viewport + Zoom Fit Switcher */}
+        <div className="hidden items-center gap-2 md:flex">
+          <div className="flex items-center gap-0.5 rounded-lg border border-[#EAEAEA] bg-[#F8F8F8] p-0.5">
+            {[
+              { id: 'desktop' as const, icon: Monitor, label: 'Desktop (1280px)' },
+              { id: 'tablet' as const, icon: Tablet, label: 'Tablet (768px)' },
+              { id: 'mobile' as const, icon: Smartphone, label: 'Mobile (390px)' },
+            ].map((v) => {
+              const Icon = v.icon;
+              return (
+                <button
+                  key={v.id}
+                  type="button"
+                  onClick={() => setViewport(v.id)}
+                  title={v.label}
+                  className={`flex h-7 items-center gap-1 rounded-md px-2 text-[11px] font-medium ${
+                    viewport === v.id ? 'bg-white text-[#171717] shadow-xs' : 'text-[#737373] hover:text-[#171717]'
+                  }`}
+                >
+                  <Icon className="h-3.5 w-3.5" />
+                </button>
+              );
+            })}
+          </div>
+
+          <div className="flex items-center gap-0.5 rounded-lg border border-[#EAEAEA] bg-[#F8F8F8] p-0.5 text-[11px] font-medium">
+            <button
+              type="button"
+              onClick={() => setZoomMode('fit')}
+              className={`h-7 rounded-md px-2 ${zoomMode === 'fit' ? 'bg-white text-[#171717] shadow-xs' : 'text-[#737373]'}`}
+            >
+              Fit
+            </button>
+            <button
+              type="button"
+              onClick={() => setZoomMode('actual')}
+              className={`h-7 rounded-md px-2 ${zoomMode === 'actual' ? 'bg-white text-[#171717] shadow-xs' : 'text-[#737373]'}`}
+            >
+              100%
+            </button>
+          </div>
         </div>
 
         <div className="flex items-center gap-2">
@@ -486,13 +514,24 @@ export function ContentStudioPage({ defaultTab }: { defaultTab?: LeftTab }) {
             {publishing && <Spinner className="h-3 w-3 text-white" />}
             Publish Live
           </button>
+          <button
+            type="button"
+            onClick={() => setShowRightPanel((v) => !v)}
+            title={showRightPanel ? 'Hide inspector panel' : 'Show inspector panel'}
+            className={`hidden h-8 w-8 items-center justify-center rounded-lg border transition-colors lg:flex ${
+              showRightPanel ? 'border-[#171717] bg-[#F8F8F8] text-[#171717]' : 'border-[#EAEAEA] text-[#737373]'
+            }`}
+          >
+            <PanelRight className="h-3.5 w-3.5" />
+          </button>
         </div>
       </div>
 
       {/* 3-Pane Studio Workspace */}
-      <div className="flex min-h-0 flex-1 flex-col lg:flex-row">
+      <div className="flex min-h-0 flex-1 flex-col overflow-hidden lg:flex-row">
         {/* LEFT EXPLORER PANEL */}
-        <aside className="flex w-full shrink-0 flex-col border-b border-[#EAEAEA] bg-white lg:w-72 lg:border-b-0 lg:border-r">
+        {showLeftPanel && (
+        <aside className="flex max-h-60 w-full shrink-0 flex-col border-b border-[#EAEAEA] bg-white lg:max-h-none lg:w-64 lg:border-b-0 lg:border-r">
           <div className="grid grid-cols-5 border-b border-[#EAEAEA] bg-[#FAFAFA] p-1">
             {[
               { id: 'sections' as const, icon: LayoutList, label: 'Sections' },
@@ -522,7 +561,7 @@ export function ContentStudioPage({ defaultTab }: { defaultTab?: LeftTab }) {
             })}
           </div>
 
-          <div className="max-h-56 flex-1 overflow-y-auto p-3 lg:max-h-none">
+          <div className="min-h-0 flex-1 overflow-y-auto p-3">
             {/* TAB: SECTIONS */}
             {leftTab === 'sections' && (
               <div className="space-y-2">
@@ -764,11 +803,13 @@ export function ContentStudioPage({ defaultTab }: { defaultTab?: LeftTab }) {
             )}
           </div>
         </aside>
+        )}
 
         {/* CENTER LIVE INTERACTIVE PLAYGROUND */}
         <StudioCanvas
           activePageKey={activePageKey}
           viewport={viewport}
+          zoomMode={zoomMode}
           target={target}
           onSelectTarget={setTarget}
           homeData={homeData}
@@ -788,7 +829,8 @@ export function ContentStudioPage({ defaultTab }: { defaultTab?: LeftTab }) {
         />
 
         {/* RIGHT VISUAL INSPECTOR PANEL */}
-        <aside className="w-full shrink-0 overflow-y-auto border-t border-[#EAEAEA] bg-white lg:w-80 lg:border-l lg:border-t-0 xl:w-88">
+        {showRightPanel && (
+        <aside className="max-h-72 w-full shrink-0 overflow-y-auto border-t border-[#EAEAEA] bg-white lg:max-h-none lg:w-80 lg:border-l lg:border-t-0">
           <StudioInspector
             target={target}
             navbarConfig={navbarConfig}
@@ -834,6 +876,7 @@ export function ContentStudioPage({ defaultTab }: { defaultTab?: LeftTab }) {
             onDeleteMedia={(asset) => setDelMediaConfirm({ asset, force: false })}
           />
         </aside>
+        )}
       </div>
 
       {/* Add Homepage Section Modal */}
