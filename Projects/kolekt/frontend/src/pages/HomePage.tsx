@@ -1,5 +1,4 @@
 import { useCallback, useEffect, useState } from 'react';
-import { Link } from 'react-router-dom';
 import { Shirt } from 'lucide-react';
 import { catalogApi } from '../services/api';
 import { useSeo } from '../hooks/useSeo';
@@ -200,30 +199,6 @@ export function HomePage() {
           </div>
         </section>
       )}
-
-      {/* Subtle Editorial Footer Callout */}
-      <section className="mx-auto max-w-[1280px] px-4 pt-16 sm:px-6 sm:pt-20 lg:px-8">
-        <div className="flex flex-col items-start justify-between gap-6 rounded-2xl border border-[#EAEAEA] bg-[#F8F8F8] px-6 py-8 sm:flex-row sm:items-center sm:px-10 sm:py-10">
-          <div>
-            <p className="text-[11px] font-medium uppercase tracking-[0.14em] text-[#737373]">
-              Built by 1sLabs
-            </p>
-            <h2 className="mt-2 text-lg font-semibold tracking-tight text-[#171717] sm:text-xl">
-              A cleaner way to present physical products online.
-            </h2>
-            <p className="mt-1 max-w-xl text-sm text-[#737373]">
-              KOLEKT is a universal digital catalog designed for clarity, structured product attributes, and
-              effortless visual browsing.
-            </p>
-          </div>
-          <Link
-            to="/about"
-            className="shrink-0 rounded-lg border border-[#EAEAEA] bg-white px-5 py-2.5 text-sm font-medium text-[#171717] transition-colors hover:border-[#171717]"
-          >
-            Learn about KOLEKT
-          </Link>
-        </div>
-      </section>
     </div>
   );
 }
