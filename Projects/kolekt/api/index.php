@@ -265,32 +265,73 @@ function getAvailableFacets(PDO $pdo, array $scopeWhere = [], array $scopeParams
     $priceStmt->execute($scopeParams);
     $priceRow = $priceStmt->fetch() ?: ['min_price' => null, 'max_price' => null];
 
-    $categories = $pdo->query("
-        SELECT c.id, c.name, c.slug, COUNT(p.id) AS product_count
-        FROM categories c
-        LEFT JOIN products p ON p.category_id = c.id AND p.is_published = 1
-        WHERE c.is_active = 1
-        GROUP BY c.id
-        ORDER BY c.sort_order ASC, c.name ASC
-    ")->fetchAll();
+    if (empty($scopeWhere)) {
+        $categories = $pdo->query("
+            SELECT c.id, c.name, c.slug, COUNT(p.id) AS product_count
+            FROM categories c
+            LEFT JOIN products p ON p.category_id = c.id AND p.is_published = 1
+            WHERE c.is_active = 1
+            GROUP BY c.id
+            ORDER BY c.sort_order ASC, c.name ASC
+        ")->fetchAll();
 
-    $brands = $pdo->query("
-        SELECT b.id, b.name, b.slug, COUNT(p.id) AS product_count
-        FROM brands b
-        LEFT JOIN products p ON p.brand_id = b.id AND p.is_published = 1
-        WHERE b.is_active = 1
-        GROUP BY b.id
-        ORDER BY b.sort_order ASC, b.name ASC
-    ")->fetchAll();
+        $brands = $pdo->query("
+            SELECT b.id, b.name, b.slug, COUNT(p.id) AS product_count
+            FROM brands b
+            LEFT JOIN products p ON p.brand_id = b.id AND p.is_published = 1
+            WHERE b.is_active = 1
+            GROUP BY b.id
+            ORDER BY b.sort_order ASC, b.name ASC
+        ")->fetchAll();
 
-    $clubs = $pdo->query("
-        SELECT cl.id, cl.name, cl.short_name, cl.slug, cl.entity_type, cl.logo_url, COUNT(p.id) AS product_count
-        FROM clubs cl
-        LEFT JOIN products p ON p.club_id = cl.id AND p.is_published = 1
-        WHERE cl.is_active = 1
-        GROUP BY cl.id
-        ORDER BY cl.entity_type ASC, cl.sort_order ASC, cl.name ASC
-    ")->fetchAll();
+        $clubs = $pdo->query("
+            SELECT cl.id, cl.name, cl.short_name, cl.slug, cl.entity_type, cl.logo_url, COUNT(p.id) AS product_count
+            FROM clubs cl
+            LEFT JOIN products p ON p.club_id = cl.id AND p.is_published = 1
+            WHERE cl.is_active = 1
+            GROUP BY cl.id
+            ORDER BY cl.entity_type ASC, cl.sort_order ASC, cl.name ASC
+        ")->fetchAll();
+    } else {
+        $catStmt = $pdo->prepare("
+            SELECT c.id, c.name, c.slug, COUNT(p.id) AS product_count
+            FROM products p
+            INNER JOIN categories c ON c.id = p.category_id
+            LEFT JOIN brands b ON b.id = p.brand_id
+            LEFT JOIN clubs cl ON cl.id = p.club_id
+            $whereSql AND c.is_active = 1
+            GROUP BY c.id
+            ORDER BY c.sort_order ASC, c.name ASC
+        ");
+        $catStmt->execute($scopeParams);
+        $categories = $catStmt->fetchAll();
+
+        $brandStmt = $pdo->prepare("
+            SELECT b.id, b.name, b.slug, COUNT(p.id) AS product_count
+            FROM products p
+            INNER JOIN categories c ON c.id = p.category_id
+            INNER JOIN brands b ON b.id = p.brand_id
+            LEFT JOIN clubs cl ON cl.id = p.club_id
+            $whereSql AND b.is_active = 1
+            GROUP BY b.id
+            ORDER BY b.sort_order ASC, b.name ASC
+        ");
+        $brandStmt->execute($scopeParams);
+        $brands = $brandStmt->fetchAll();
+
+        $clubStmt = $pdo->prepare("
+            SELECT cl.id, cl.name, cl.short_name, cl.slug, cl.entity_type, cl.logo_url, COUNT(p.id) AS product_count
+            FROM products p
+            INNER JOIN categories c ON c.id = p.category_id
+            LEFT JOIN brands b ON b.id = p.brand_id
+            INNER JOIN clubs cl ON cl.id = p.club_id
+            $whereSql AND cl.is_active = 1
+            GROUP BY cl.id
+            ORDER BY cl.entity_type ASC, cl.sort_order ASC, cl.name ASC
+        ");
+        $clubStmt->execute($scopeParams);
+        $clubs = $clubStmt->fetchAll();
+    }
 
     return [
         'seasons' => $seasons,
@@ -784,11 +825,15 @@ try {
         $category['product_count'] = (int)$category['product_count'];
 
         $result = queryProducts($pdo, [
+            'q' => isset($_GET['q']) ? trim((string)$_GET['q']) : '',
+            'entity_type' => isset($_GET['entity_type']) ? trim((string)$_GET['entity_type']) : '',
             'category' => $slug,
             'brand' => isset($_GET['brand']) ? trim((string)$_GET['brand']) : '',
             'club' => isset($_GET['club']) ? trim((string)$_GET['club']) : '',
             'season' => isset($_GET['season']) ? trim((string)$_GET['season']) : '',
             'type' => isset($_GET['type']) ? trim((string)$_GET['type']) : '',
+            'min_price' => $_GET['min_price'] ?? '',
+            'max_price' => $_GET['max_price'] ?? '',
             'sort' => isset($_GET['sort']) ? trim((string)$_GET['sort']) : 'newest',
             'page' => $_GET['page'] ?? 1,
             'limit' => $_GET['limit'] ?? 12,
@@ -842,11 +887,15 @@ try {
         $brand['product_count'] = (int)$brand['product_count'];
 
         $result = queryProducts($pdo, [
+            'q' => isset($_GET['q']) ? trim((string)$_GET['q']) : '',
+            'entity_type' => isset($_GET['entity_type']) ? trim((string)$_GET['entity_type']) : '',
             'brand' => $slug,
             'category' => isset($_GET['category']) ? trim((string)$_GET['category']) : '',
             'club' => isset($_GET['club']) ? trim((string)$_GET['club']) : '',
             'season' => isset($_GET['season']) ? trim((string)$_GET['season']) : '',
             'type' => isset($_GET['type']) ? trim((string)$_GET['type']) : '',
+            'min_price' => $_GET['min_price'] ?? '',
+            'max_price' => $_GET['max_price'] ?? '',
             'sort' => isset($_GET['sort']) ? trim((string)$_GET['sort']) : 'newest',
             'page' => $_GET['page'] ?? 1,
             'limit' => $_GET['limit'] ?? 12,
@@ -922,10 +971,14 @@ try {
         $club['is_featured'] = (bool)$club['is_featured'];
 
         $result = queryProducts($pdo, [
+            'q' => isset($_GET['q']) ? trim((string)$_GET['q']) : '',
             'club' => $slug,
+            'category' => isset($_GET['category']) ? trim((string)$_GET['category']) : '',
             'season' => isset($_GET['season']) ? trim((string)$_GET['season']) : '',
             'type' => isset($_GET['type']) ? trim((string)$_GET['type']) : '',
             'brand' => isset($_GET['brand']) ? trim((string)$_GET['brand']) : '',
+            'min_price' => $_GET['min_price'] ?? '',
+            'max_price' => $_GET['max_price'] ?? '',
             'sort' => isset($_GET['sort']) ? trim((string)$_GET['sort']) : 'newest',
             'page' => $_GET['page'] ?? 1,
             'limit' => $_GET['limit'] ?? 12,
@@ -937,11 +990,7 @@ try {
             'club' => $club,
             'products' => $result['items'],
             'pagination' => $result['pagination'],
-            'facets' => [
-                'seasons' => $facets['seasons'],
-                'product_types' => $facets['product_types'],
-                'price_range' => $facets['price_range'],
-            ],
+            'facets' => $facets,
         ]);
     }
 
@@ -969,9 +1018,15 @@ try {
         $collection['product_count'] = getCollectionProductCount($pdo, $collection);
 
         $filters = [
+            'q' => isset($_GET['q']) ? trim((string)$_GET['q']) : '',
+            'entity_type' => isset($_GET['entity_type']) ? trim((string)$_GET['entity_type']) : '',
+            'category' => isset($_GET['category']) ? trim((string)$_GET['category']) : '',
             'season' => isset($_GET['season']) ? trim((string)$_GET['season']) : '',
+            'type' => isset($_GET['type']) ? trim((string)$_GET['type']) : '',
             'brand' => isset($_GET['brand']) ? trim((string)$_GET['brand']) : '',
             'club' => isset($_GET['club']) ? trim((string)$_GET['club']) : '',
+            'min_price' => $_GET['min_price'] ?? '',
+            'max_price' => $_GET['max_price'] ?? '',
             'sort' => isset($_GET['sort']) ? trim((string)$_GET['sort']) : 'newest',
             'page' => $_GET['page'] ?? 1,
             'limit' => $_GET['limit'] ?? 12,

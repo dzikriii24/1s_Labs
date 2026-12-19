@@ -6,10 +6,11 @@ import { useSeo } from '../hooks/useSeo';
 import { SafeImage } from '../components/SafeImage';
 import { ProductGrid } from '../components/ProductGrid';
 import { ProductFilters, type ActiveFilterState } from '../components/ProductFilters';
+import { CatalogSearchInput } from '../components/CatalogSearchInput';
 import { Pagination } from '../components/Pagination';
-import { PageLoadingState } from '../components/LoadingState';
+import { PageLoadingState, ProductGridSkeleton } from '../components/LoadingState';
 import { EmptyState, ErrorState } from '../components/EmptyState';
-import type { Club, PaginationMeta, ProductSummary } from '../types/catalog';
+import type { CatalogFacets, Club, PaginationMeta, ProductSummary } from '../types/catalog';
 
 export function ClubDetailPage() {
   const { slug = '' } = useParams();
@@ -23,11 +24,7 @@ export function ClubDetailPage() {
     total: 0,
     total_pages: 0,
   });
-  const [facets, setFacets] = useState<{
-    seasons: string[];
-    product_types: string[];
-    price_range: { min: number | null; max: number | null };
-  }>({ seasons: [], product_types: [], price_range: { min: null, max: null } });
+  const [facets, setFacets] = useState<CatalogFacets | undefined>();
   const [loading, setLoading] = useState(true);
   const [notFound, setNotFound] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -38,21 +35,31 @@ export function ClubDetailPage() {
   });
 
   const filters: ActiveFilterState = {
+    q: searchParams.get('q') || '',
+    category: searchParams.get('category') || '',
+    brand: searchParams.get('brand') || '',
     season: searchParams.get('season') || '',
     type: searchParams.get('type') || '',
+    min_price: searchParams.get('min_price') || '',
+    max_price: searchParams.get('max_price') || '',
     sort: searchParams.get('sort') || 'newest',
   };
   const page = Math.max(1, Number(searchParams.get('page') || 1));
 
-  const updateParams = (patch: Partial<ActiveFilterState> & { page?: number }) => {
-    const next = new URLSearchParams(searchParams);
-    Object.entries(patch).forEach(([k, v]) => {
-      if (v === undefined || v === null || String(v).trim() === '') next.delete(k);
-      else next.set(k, String(v).trim());
-    });
-    if (!('page' in patch)) next.delete('page');
-    setSearchParams(next, { replace: true });
-  };
+  const updateParams = useCallback(
+    (patch: Partial<ActiveFilterState> & { page?: number }) => {
+      const next = new URLSearchParams(searchParams);
+      Object.entries(patch).forEach(([k, v]) => {
+        if (v === undefined || v === null || String(v).trim() === '') next.delete(k);
+        else next.set(k, String(v).trim());
+      });
+      if (!('page' in patch)) next.delete('page');
+      setSearchParams(next, { replace: true });
+    },
+    [searchParams, setSearchParams]
+  );
+
+  const resetFilters = () => setSearchParams({}, { replace: true });
 
   const load = useCallback(() => {
     if (!slug) return () => {};
@@ -62,7 +69,7 @@ export function ClubDetailPage() {
     setNotFound(false);
 
     catalogApi
-      .getClub(slug, { season: filters.season, type: filters.type, sort: filters.sort, page }, controller.signal)
+      .getClub(slug, { ...filters, page }, controller.signal)
       .then((res) => {
         setClub(res.club);
         setProducts(res.products);
@@ -111,6 +118,15 @@ export function ClubDetailPage() {
   }
 
   const isNational = club.entity_type === 'national_team';
+  const hasActiveFilter = Boolean(
+    filters.q ||
+      filters.category ||
+      filters.brand ||
+      filters.season ||
+      filters.type ||
+      filters.min_price ||
+      filters.max_price
+  );
 
   return (
     <div className="mx-auto max-w-[1280px] px-4 py-8 sm:px-6 sm:py-10 lg:px-8">
@@ -128,9 +144,9 @@ export function ClubDetailPage() {
       </nav>
 
       {/* Club Hero Header */}
-      <section className="mb-10 overflow-hidden rounded-2xl border border-[#EAEAEA] bg-[#F8F8F8]">
+      <section className="mb-8 overflow-hidden rounded-2xl border border-[#EAEAEA] bg-[#F8F8F8]">
         {club.cover_image_url && (
-          <div className="h-36 w-full overflow-hidden border-b border-[#EAEAEA] bg-[#EFECE6] sm:h-48">
+          <div className="h-32 w-full overflow-hidden border-b border-[#EAEAEA] bg-[#EFECE6] sm:h-44">
             <SafeImage
               src={club.cover_image_url}
               alt={`${club.name} collection cover`}
@@ -140,67 +156,98 @@ export function ClubDetailPage() {
           </div>
         )}
 
-        <div className="flex flex-col items-start gap-5 px-6 py-7 sm:flex-row sm:items-center sm:px-8">
-          <div className="flex h-20 w-20 shrink-0 items-center justify-center rounded-xl border border-[#EAEAEA] bg-white p-3">
-            <SafeImage
-              src={club.logo_url ?? undefined}
-              alt={`${club.name} logo`}
-              fallbackLabel={club.short_name || club.name}
-              fallbackVariant="crest"
-              className="h-full w-full object-contain"
-            />
-          </div>
+        <div className="flex flex-col items-start justify-between gap-5 px-6 py-6 sm:px-8 lg:flex-row lg:items-center">
+          <div className="flex flex-col items-start gap-5 sm:flex-row sm:items-center">
+            <div className="flex h-20 w-20 shrink-0 items-center justify-center rounded-xl border border-[#EAEAEA] bg-white p-3">
+              <SafeImage
+                src={club.logo_url ?? undefined}
+                alt={`${club.name} logo`}
+                fallbackLabel={club.short_name || club.name}
+                fallbackVariant="crest"
+                className="h-full w-full object-contain"
+              />
+            </div>
 
-          <div className="flex-1">
-            <div className="flex flex-wrap items-center gap-2 text-xs font-medium text-[#737373]">
-              <span>{isNational ? 'National Team' : 'Football Club'}</span>
-              {club.league && (
-                <>
-                  <span>·</span>
-                  <span>{club.league}</span>
-                </>
-              )}
-              {club.country && club.country !== club.name && (
-                <>
-                  <span>·</span>
-                  <span>{club.country}</span>
-                </>
+            <div>
+              <div className="flex flex-wrap items-center gap-2 text-xs font-medium text-[#737373]">
+                <span>{isNational ? 'National Team' : 'Football Club'}</span>
+                {club.league && (
+                  <>
+                    <span>·</span>
+                    <span>{club.league}</span>
+                  </>
+                )}
+                {club.country && club.country !== club.name && (
+                  <>
+                    <span>·</span>
+                    <span>{club.country}</span>
+                  </>
+                )}
+              </div>
+              <h1 className="mt-1 text-2xl font-bold tracking-tight text-[#171717] sm:text-3xl">
+                {club.name}
+              </h1>
+              {club.description && (
+                <p className="mt-2 max-w-2xl text-sm leading-relaxed text-[#525252]">{club.description}</p>
               )}
             </div>
-            <h1 className="mt-1 text-2xl font-bold tracking-tight text-[#171717] sm:text-3xl">
-              {club.name}
-            </h1>
-            {club.description && (
-              <p className="mt-2 max-w-2xl text-sm leading-relaxed text-[#525252]">{club.description}</p>
-            )}
           </div>
 
-          <div className="shrink-0 rounded-lg border border-[#EAEAEA] bg-white px-4 py-2.5 text-center">
-            <div className="text-lg font-bold text-[#171717]">{club.product_count}</div>
-            <div className="text-[11px] font-medium text-[#737373]">
-              {club.product_count === 1 ? 'Jersey' : 'Jerseys'}
+          <div className="flex w-full flex-col gap-3 sm:flex-row sm:items-center lg:w-auto">
+            {club.product_count > 0 && (
+              <CatalogSearchInput
+                value={filters.q || ''}
+                onChange={(q) => updateParams({ q })}
+                placeholder={`Search ${club.short_name || club.name} jerseys...`}
+                ariaLabel={`Search ${club.name} jerseys`}
+                className="w-full sm:w-64"
+              />
+            )}
+            <div className="shrink-0 rounded-xl border border-[#EAEAEA] bg-white px-4 py-2 text-center">
+              <div className="text-lg font-bold text-[#171717]">{club.product_count}</div>
+              <div className="text-[11px] font-medium text-[#737373]">
+                {club.product_count === 1 ? 'Jersey' : 'Jerseys'}
+              </div>
             </div>
           </div>
         </div>
       </section>
 
-      {/* Filters (only shows seasons & types that exist in DB for this club) */}
-      {(facets.seasons.length > 0 || facets.product_types.length > 0 || products.length > 0) && (
+      {/* Filters (only shows facets that exist in DB for this club) */}
+      {(club.product_count > 0 || hasActiveFilter) && (
         <ProductFilters
           values={filters}
           facets={facets}
           onChange={updateParams}
-          onReset={() => setSearchParams({}, { replace: true })}
+          onReset={resetFilters}
+          showCategory={(facets?.categories?.length ?? 0) > 1}
+          showBrand={(facets?.brands?.length ?? 0) > 1}
           totalCount={pagination.total}
         />
       )}
 
       {/* Jersey Product Grid */}
-      {products.length > 0 ? (
+      {loading ? (
+        <ProductGridSkeleton count={4} />
+      ) : products.length > 0 ? (
         <>
           <ProductGrid products={products} />
           <Pagination meta={pagination} onPageChange={(p) => updateParams({ page: p })} />
         </>
+      ) : hasActiveFilter ? (
+        <div className="flex flex-col items-center justify-center rounded-xl border border-[#EAEAEA] bg-[#F8F8F8] px-6 py-16 text-center">
+          <p className="text-base font-semibold text-[#171717]">No matching {club.name} jerseys found</p>
+          <p className="mt-1.5 max-w-md text-sm text-[#737373]">
+            Try clearing your active filters or adjusting your search query.
+          </p>
+          <button
+            type="button"
+            onClick={resetFilters}
+            className="mt-5 rounded-lg bg-[#171717] px-4 py-2 text-sm font-medium text-white transition-colors hover:bg-[#333333]"
+          >
+            Reset All Filters
+          </button>
+        </div>
       ) : (
         <EmptyState
           icon={<Shirt className="h-5 w-5 stroke-[1.5]" />}
@@ -215,4 +262,3 @@ export function ClubDetailPage() {
     </div>
   );
 }
-

@@ -93,7 +93,18 @@ export const catalogApi = {
 
   getCategory(
     slug: string,
-    params: { brand?: string; club?: string; season?: string; type?: string; sort?: string; page?: number } = {},
+    params: {
+      q?: string;
+      entity_type?: string;
+      brand?: string;
+      club?: string;
+      season?: string;
+      type?: string;
+      min_price?: string;
+      max_price?: string;
+      sort?: string;
+      page?: number;
+    } = {},
     signal?: AbortSignal
   ) {
     return fetchJson<{
@@ -111,7 +122,18 @@ export const catalogApi = {
 
   getBrand(
     slug: string,
-    params: { category?: string; club?: string; season?: string; type?: string; sort?: string; page?: number } = {},
+    params: {
+      q?: string;
+      entity_type?: string;
+      category?: string;
+      club?: string;
+      season?: string;
+      type?: string;
+      min_price?: string;
+      max_price?: string;
+      sort?: string;
+      page?: number;
+    } = {},
     signal?: AbortSignal
   ) {
     return fetchJson<{
@@ -129,7 +151,17 @@ export const catalogApi = {
 
   getClub(
     slug: string,
-    params: { season?: string; type?: string; brand?: string; sort?: string; page?: number } = {},
+    params: {
+      q?: string;
+      category?: string;
+      season?: string;
+      type?: string;
+      brand?: string;
+      min_price?: string;
+      max_price?: string;
+      sort?: string;
+      page?: number;
+    } = {},
     signal?: AbortSignal
   ) {
     return fetchJson<{
@@ -137,7 +169,7 @@ export const catalogApi = {
       club: Club;
       products: ProductSummary[];
       pagination: PaginationMeta;
-      facets: { seasons: string[]; product_types: string[]; price_range: { min: number | null; max: number | null } };
+      facets: CatalogFacets;
     }>(`/clubs/${encodeURIComponent(slug)}${buildQuery(params)}`, signal);
   },
 
@@ -147,7 +179,19 @@ export const catalogApi = {
 
   getCollection(
     slug: string,
-    params: { season?: string; brand?: string; club?: string; sort?: string; page?: number } = {},
+    params: {
+      q?: string;
+      entity_type?: string;
+      category?: string;
+      season?: string;
+      type?: string;
+      brand?: string;
+      club?: string;
+      min_price?: string;
+      max_price?: string;
+      sort?: string;
+      page?: number;
+    } = {},
     signal?: AbortSignal
   ) {
     return fetchJson<{
