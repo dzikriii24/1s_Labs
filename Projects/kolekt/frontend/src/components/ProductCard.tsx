@@ -22,12 +22,6 @@ export function ProductCard({ product }: ProductCardProps) {
             className="h-full w-full object-cover transition-transform duration-500 ease-out group-hover:scale-[1.03]"
           />
         </Link>
-
-        {product.badge && (
-          <span className="pointer-events-none absolute left-3 top-3 rounded-md border border-[#EAEAEA] bg-white/95 px-2 py-0.5 text-[11px] font-medium text-[#171717]">
-            {product.badge}
-          </span>
-        )}
       </div>
 
       <div className="mt-3 flex flex-1 flex-col">
