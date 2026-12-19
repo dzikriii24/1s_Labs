@@ -16,6 +16,7 @@ const NAV_ITEMS: { key?: DropdownKey; label: string; to: string }[] = [
   { key: 'clubs', label: 'Clubs', to: '/clubs' },
   { key: 'brands', label: 'Brands', to: '/brands' },
   { label: 'About', to: '/about' },
+  { label: 'Contact', to: '/contact' },
 ];
 
 export function Navbar() {

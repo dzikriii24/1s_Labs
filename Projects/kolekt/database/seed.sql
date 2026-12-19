@@ -20,11 +20,16 @@ INSERT INTO site_settings (setting_key, setting_value) VALUES
   ('hero_cta_label', 'Explore Jerseys'),
   ('hero_cta_url', '/products'),
   ('hero_image_url', '/images/banner-studio-rack.jpg'),
-  ('contact_email', 'hello@1slabs.my.id'),
+  ('contact_email', 'info@1slabs.my.id'),
   ('contact_whatsapp', '6285156296580'),
-  ('contact_instagram', 'https://instagram.com/1slabs'),
+  ('contact_instagram', 'https://instagram.com/1slabs.id'),
   ('contact_website', 'https://1slabs.my.id'),
-  ('contact_location', 'Indonesia')
+  ('contact_location', 'Bandung, Jawa Barat, Indonesia'),
+  ('store_name', 'KOLEKT Studio — 1sLabs'),
+  ('store_address', 'Bandung, Jawa Barat, Indonesia'),
+  ('store_hours', 'Mon – Sat, 10:00 – 20:00 WIB'),
+  ('store_appointment_note', 'Coordinate via WhatsApp before visiting so our team can prepare the jerseys you want to inspect.'),
+  ('store_map_query', 'Bandung, West Java, Indonesia')
 ON DUPLICATE KEY UPDATE setting_value = VALUES(setting_value);
 
 -- ----------------------------------------------------------------------------
