@@ -57,6 +57,24 @@ interface VariantFormRow {
   price_override: string;
 }
 
+function normalizeLoadedPrice(raw: unknown): string {
+  if (raw === null || raw === undefined || raw === '') return '';
+  const num = Number(raw);
+  if (Number.isNaN(num)) return '';
+  return Number.isInteger(num) ? String(num) : String(num);
+}
+
+function formatRupiahInput(rawDigits: string): string {
+  const digits = rawDigits.replace(/[^\d]/g, '');
+  if (!digits) return '';
+  const trimmed = digits.replace(/^0+(?=\d)/, '');
+  return trimmed.replace(/\B(?=(\d{3})+(?!\d))/g, '.');
+}
+
+function stripNonDigits(val: string): string {
+  return val.replace(/[^\d]/g, '').replace(/^0+(?=\d)/, '');
+}
+
 type QuickCreateTarget =
   | { kind: 'category' }
   | { kind: 'brand' }
@@ -214,7 +232,7 @@ export function ProductEditorPage() {
           size_chart_id: p.size_chart_id ? String(p.size_chart_id) : '',
           short_description: String(p.short_description ?? ''),
           description: String(p.description ?? ''),
-          price: p.price !== null && p.price !== undefined ? String(p.price) : '',
+          price: normalizeLoadedPrice(p.price),
           currency: String(p.currency ?? 'IDR'),
           stock_status: String(p.stock_status ?? ''),
           condition_status: String(p.condition_status ?? ''),
@@ -272,10 +290,7 @@ export function ProductEditorPage() {
             variant_label: String(v.variant_label ?? ''),
             sku: String(v.sku ?? ''),
             is_available: Boolean(v.is_available),
-            price_override:
-              v.price_override !== null && v.price_override !== undefined
-                ? String(v.price_override)
-                : '',
+            price_override: normalizeLoadedPrice(v.price_override),
           }))
         );
         setCollectionIds(((p.collection_ids as number[]) ?? []).map(Number));
@@ -1029,17 +1044,33 @@ export function ProductEditorPage() {
                       placeholder="SKU"
                       className="col-span-2"
                     />
-                    <TextInput
-                      type="number"
-                      value={v.price_override}
-                      onChange={(e) =>
-                        setVariants((p) =>
-                          p.map((r, i) => (i === idx ? { ...r, price_override: e.target.value } : r))
-                        )
-                      }
-                      placeholder="Price override"
-                      className="col-span-2"
-                    />
+                    <div className="relative col-span-2">
+                      {form.currency === 'IDR' && (
+                        <span className="pointer-events-none absolute left-2.5 top-1/2 -translate-y-1/2 text-[11px] font-medium text-[#737373]">
+                          Rp
+                        </span>
+                      )}
+                      <TextInput
+                        type="text"
+                        inputMode="numeric"
+                        value={
+                          form.currency === 'IDR'
+                            ? formatRupiahInput(v.price_override)
+                            : v.price_override
+                        }
+                        onChange={(e) => {
+                          const nextVal =
+                            form.currency === 'IDR'
+                              ? stripNonDigits(e.target.value)
+                              : e.target.value.replace(/[^\d.]/g, '');
+                          setVariants((p) =>
+                            p.map((r, i) => (i === idx ? { ...r, price_override: nextVal } : r))
+                          );
+                        }}
+                        placeholder={form.currency === 'IDR' ? '0' : 'Override'}
+                        className={form.currency === 'IDR' ? 'pl-8 tabular-nums' : 'tabular-nums'}
+                      />
+                    </div>
                     <label className="col-span-1 flex items-center justify-center text-[11px] text-[#525252]" title="In Stock">
                       <input
                         type="checkbox"
@@ -1233,14 +1264,36 @@ export function ProductEditorPage() {
           <SectionCard title="Pricing & Stock Status">
             <div className="space-y-4">
               <div className="grid grid-cols-3 gap-2">
-                <FormField label="Price (optional)" className="col-span-2">
-                  <TextInput
-                    type="number"
-                    min={0}
-                    value={form.price}
-                    onChange={(e) => setField('price', e.target.value)}
-                    placeholder="Optional"
-                  />
+                <FormField
+                  label="Price (optional)"
+                  hint={form.price ? `Formatted: ${form.currency === 'IDR' ? 'Rp ' + formatRupiahInput(form.price) : form.currency + ' ' + form.price}` : undefined}
+                  className="col-span-2"
+                >
+                  <div className="relative">
+                    {form.currency === 'IDR' && (
+                      <span className="pointer-events-none absolute left-3 top-1/2 -translate-y-1/2 text-xs font-medium text-[#737373]">
+                        Rp
+                      </span>
+                    )}
+                    <TextInput
+                      type="text"
+                      inputMode="numeric"
+                      value={
+                        form.currency === 'IDR'
+                          ? formatRupiahInput(form.price)
+                          : form.price
+                      }
+                      onChange={(e) => {
+                        const nextVal =
+                          form.currency === 'IDR'
+                            ? stripNonDigits(e.target.value)
+                            : e.target.value.replace(/[^\d.]/g, '');
+                        setField('price', nextVal);
+                      }}
+                      placeholder={form.currency === 'IDR' ? '10.000' : 'Optional'}
+                      className={form.currency === 'IDR' ? 'pl-9 tabular-nums' : 'tabular-nums'}
+                    />
+                  </div>
                 </FormField>
                 <FormField label="Currency">
                   <SelectInput value={form.currency} onChange={(e) => setField('currency', e.target.value)}>
