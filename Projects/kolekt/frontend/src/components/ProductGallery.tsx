@@ -1,7 +1,6 @@
 import { useState } from 'react';
-import { ChevronLeft, ChevronRight, ExternalLink } from 'lucide-react';
+import { ChevronLeft, ChevronRight } from 'lucide-react';
 import { SafeImage } from './SafeImage';
-import { isValidExternalUrl } from '../utils/format';
 import type { ProductImage } from '../types/catalog';
 
 interface ProductGalleryProps {
@@ -78,26 +77,6 @@ export function ProductGallery({ images, productName }: ProductGalleryProps) {
               />
             </button>
           ))}
-        </div>
-      )}
-
-      {current && (current.attribution || current.source_platform || isValidExternalUrl(current.source_url)) && (
-        <div className="flex flex-wrap items-center justify-between gap-2 rounded-lg border border-[#EAEAEA] bg-[#F8F8F8] px-3.5 py-2 text-[11px] text-[#737373]">
-          <span>
-            {current.attribution ? `Image: ${current.attribution}` : 'Image reference'}
-            {current.source_platform ? ` · ${current.source_platform}` : ''}
-          </span>
-          {isValidExternalUrl(current.source_url) && (
-            <a
-              href={current.source_url!}
-              target="_blank"
-              rel="noopener noreferrer"
-              className="inline-flex items-center gap-1 font-medium text-[#171717] hover:underline"
-            >
-              Source
-              <ExternalLink className="h-3 w-3" />
-            </a>
-          )}
         </div>
       )}
     </div>

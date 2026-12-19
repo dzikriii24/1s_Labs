@@ -1,13 +1,13 @@
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import { Link, useParams } from 'react-router-dom';
-import { Check, ChevronRight, ExternalLink, MessageCircle, Minus, Plus, Share2, ShieldCheck } from 'lucide-react';
+import { Check, ChevronRight, MessageCircle, Minus, Plus, Share2, ShieldCheck } from 'lucide-react';
 import { catalogApi } from '../services/api';
 import { useSeo } from '../hooks/useSeo';
 import { ProductGallery } from '../components/ProductGallery';
 import { ProductGrid } from '../components/ProductGrid';
 import { PageLoadingState } from '../components/LoadingState';
 import { EmptyState, ErrorState } from '../components/EmptyState';
-import { buildWhatsAppUrl, formatPrice, formatWhatsAppDisplay, isValidExternalUrl } from '../utils/format';
+import { buildWhatsAppUrl, formatPrice } from '../utils/format';
 import type { ProductDetail, ProductSummary, ProductVariant } from '../types/catalog';
 
 const COMPANY_WHATSAPP_FALLBACK = '6285156296580';
@@ -141,7 +141,6 @@ export function ProductDetailPage() {
 
   const activePriceOverride = Object.values(selectedVariants).find((v) => v.price_override !== null)?.price_override;
   const displayPrice = formatPrice(activePriceOverride ?? product.price, product.currency);
-  const validExternal = isValidExternalUrl(product.external_url);
   const whatsappNumber = (product.whatsapp_number || defaultWhatsapp || COMPANY_WHATSAPP_FALLBACK).trim();
 
   const selectedVariantPairs = Object.entries(selectedVariants).map(([group, opt]) => ({
@@ -336,44 +335,25 @@ export function ProductDetailPage() {
           </div>
 
           {/* Primary Action: Direct Company WhatsApp Order */}
-          <div className="mt-8 space-y-3">
-            <div className="flex flex-wrap items-center gap-3">
-              <a
-                href={whatsappUrl}
-                target="_blank"
-                rel="noopener noreferrer"
-                className="inline-flex flex-1 items-center justify-center gap-2 rounded-lg bg-[#171717] px-6 py-3.5 text-sm font-medium text-white transition-colors hover:bg-[#333333] sm:flex-initial sm:min-w-[240px]"
-              >
-                <MessageCircle className="h-4 w-4" />
-                Order via WhatsApp
-              </a>
+          <div className="mt-8 flex flex-wrap items-center gap-3">
+            <a
+              href={whatsappUrl}
+              target="_blank"
+              rel="noopener noreferrer"
+              className="inline-flex flex-1 items-center justify-center gap-2 rounded-lg bg-[#171717] px-6 py-3.5 text-sm font-medium text-white transition-colors hover:bg-[#333333] sm:flex-initial sm:min-w-[240px]"
+            >
+              <MessageCircle className="h-4 w-4" />
+              Order via WhatsApp
+            </a>
 
-              <button
-                type="button"
-                onClick={handleShare}
-                className="inline-flex items-center justify-center gap-2 rounded-lg border border-[#EAEAEA] bg-white px-4 py-3.5 text-sm font-medium text-[#171717] transition-colors hover:border-[#171717]"
-              >
-                {copied ? <Check className="h-4 w-4" /> : <Share2 className="h-4 w-4" />}
-                {copied ? 'Link Copied' : 'Share'}
-              </button>
-            </div>
-
-            <div className="flex flex-wrap items-center justify-between gap-2 text-xs text-[#737373]">
-              <span>
-                Direct order to KOLEKT (1sLabs) WhatsApp · {formatWhatsAppDisplay(whatsappNumber)}
-              </span>
-              {validExternal && (
-                <a
-                  href={product.external_url!}
-                  target="_blank"
-                  rel="noopener noreferrer"
-                  className="inline-flex items-center gap-1 font-medium text-[#525252] hover:text-[#171717] hover:underline"
-                >
-                  Official Reference
-                  <ExternalLink className="h-3 w-3" />
-                </a>
-              )}
-            </div>
+            <button
+              type="button"
+              onClick={handleShare}
+              className="inline-flex items-center justify-center gap-2 rounded-lg border border-[#EAEAEA] bg-white px-4 py-3.5 text-sm font-medium text-[#171717] transition-colors hover:border-[#171717]"
+            >
+              {copied ? <Check className="h-4 w-4" /> : <Share2 className="h-4 w-4" />}
+              {copied ? 'Link Copied' : 'Share'}
+            </button>
           </div>
 
           {/* Dynamic Product Specifications / Attributes */}
