@@ -402,6 +402,108 @@ try {
         sendJson(['ok' => true, 'settings' => getSiteSettings($pdo)]);
     }
 
+    // 2b. Navigation master data for navbar dropdowns
+    if ($route === '/navigation') {
+        $categories = $pdo->query("
+            SELECT c.id, c.name, c.slug, COUNT(p.id) AS product_count
+            FROM categories c
+            LEFT JOIN products p ON p.category_id = c.id AND p.is_published = 1
+            WHERE c.is_active = 1
+            GROUP BY c.id
+            ORDER BY c.sort_order ASC, c.name ASC
+        ")->fetchAll();
+
+        $collectionsRows = $pdo->query("
+            SELECT id, name, slug, subtitle, filter_type, filter_value
+            FROM collections
+            WHERE is_active = 1
+            ORDER BY sort_order ASC, name ASC
+        ")->fetchAll();
+        $collections = array_map(static function (array $col) use ($pdo): array {
+            return [
+                'id' => (int)$col['id'],
+                'name' => $col['name'],
+                'slug' => $col['slug'],
+                'subtitle' => $col['subtitle'],
+                'product_count' => getCollectionProductCount($pdo, $col),
+            ];
+        }, $collectionsRows);
+
+        $clubsRows = $pdo->query("
+            SELECT cl.id, cl.name, cl.short_name, cl.slug, cl.entity_type, cl.league, cl.logo_url, COUNT(p.id) AS product_count
+            FROM clubs cl
+            LEFT JOIN products p ON p.club_id = cl.id AND p.is_published = 1
+            WHERE cl.is_active = 1
+            GROUP BY cl.id
+            ORDER BY cl.entity_type ASC, cl.sort_order ASC, cl.name ASC
+        ")->fetchAll();
+
+        $clubs = [];
+        $nationalTeams = [];
+        foreach ($clubsRows as $r) {
+            $item = [
+                'id' => (int)$r['id'],
+                'name' => $r['name'],
+                'short_name' => $r['short_name'],
+                'slug' => $r['slug'],
+                'entity_type' => $r['entity_type'],
+                'league' => $r['league'],
+                'logo_url' => $r['logo_url'],
+                'product_count' => (int)$r['product_count'],
+            ];
+            if ($r['entity_type'] === 'national_team') {
+                $nationalTeams[] = $item;
+            } else {
+                $clubs[] = $item;
+            }
+        }
+
+        $brands = $pdo->query("
+            SELECT b.id, b.name, b.slug, b.country, COUNT(p.id) AS product_count
+            FROM brands b
+            LEFT JOIN products p ON p.brand_id = b.id AND p.is_published = 1
+            WHERE b.is_active = 1
+            GROUP BY b.id
+            ORDER BY b.sort_order ASC, b.name ASC
+        ")->fetchAll();
+
+        $seasons = $pdo->query("
+            SELECT DISTINCT season
+            FROM products
+            WHERE is_published = 1 AND season IS NOT NULL AND season <> ''
+            ORDER BY season DESC
+        ")->fetchAll(PDO::FETCH_COLUMN);
+
+        $productTypes = $pdo->query("
+            SELECT DISTINCT product_type
+            FROM products
+            WHERE is_published = 1 AND product_type IS NOT NULL AND product_type <> ''
+            ORDER BY product_type ASC
+        ")->fetchAll(PDO::FETCH_COLUMN);
+
+        sendJson([
+            'ok' => true,
+            'categories' => array_map(static fn(array $r): array => [
+                'id' => (int)$r['id'],
+                'name' => $r['name'],
+                'slug' => $r['slug'],
+                'product_count' => (int)$r['product_count'],
+            ], $categories),
+            'collections' => $collections,
+            'clubs' => $clubs,
+            'national_teams' => $nationalTeams,
+            'brands' => array_map(static fn(array $r): array => [
+                'id' => (int)$r['id'],
+                'name' => $r['name'],
+                'slug' => $r['slug'],
+                'country' => $r['country'],
+                'product_count' => (int)$r['product_count'],
+            ], $brands),
+            'seasons' => $seasons,
+            'product_types' => $productTypes,
+        ]);
+    }
+
     // 3. Homepage composite payload
     if ($route === '/home') {
         $settings = getSiteSettings($pdo);

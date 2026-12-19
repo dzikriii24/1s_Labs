@@ -161,6 +161,17 @@ export interface HeroBannerSlide {
   sort_order: number;
 }
 
+export interface NavigationPayload {
+  ok: boolean;
+  categories: Pick<Category, 'id' | 'name' | 'slug' | 'product_count'>[];
+  collections: Pick<Collection, 'id' | 'name' | 'slug' | 'subtitle' | 'product_count'>[];
+  clubs: Pick<Club, 'id' | 'name' | 'short_name' | 'slug' | 'entity_type' | 'league' | 'logo_url' | 'product_count'>[];
+  national_teams: Pick<Club, 'id' | 'name' | 'short_name' | 'slug' | 'entity_type' | 'league' | 'logo_url' | 'product_count'>[];
+  brands: Pick<Brand, 'id' | 'name' | 'slug' | 'country' | 'product_count'>[];
+  seasons: string[];
+  product_types: string[];
+}
+
 export interface HomePayload {
   ok: boolean;
   settings: SiteSettings;

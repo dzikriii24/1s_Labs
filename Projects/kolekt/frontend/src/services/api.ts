@@ -5,6 +5,7 @@ import type {
   Club,
   Collection,
   HomePayload,
+  NavigationPayload,
   PaginationMeta,
   ProductDetail,
   ProductSummary,
@@ -45,6 +46,10 @@ export const catalogApi = {
 
   getSettings(signal?: AbortSignal) {
     return fetchJson<{ ok: boolean; settings: SiteSettings }>('/settings', signal);
+  },
+
+  getNavigation(signal?: AbortSignal) {
+    return fetchJson<NavigationPayload>('/navigation', signal);
   },
 
   getProducts(
