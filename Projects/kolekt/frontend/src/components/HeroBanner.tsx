@@ -23,7 +23,7 @@ export function HeroBanner({ settings, slides }: HeroBannerProps) {
             description:
               settings.hero_description ||
               'Explore football jerseys from iconic clubs and national teams, all in one collection.',
-            image_url: settings.hero_image_url || '/images/hero-editorial.jpg',
+            image_url: settings.hero_image_url || '/images/banner-studio-rack.jpg',
             link_url: settings.hero_cta_url || '/products',
             sort_order: 1,
           },
@@ -58,7 +58,7 @@ export function HeroBanner({ settings, slides }: HeroBannerProps) {
   return (
     <section className="mx-auto max-w-[1280px] px-4 pt-6 sm:px-6 sm:pt-8 lg:px-8">
       <div
-        className="group relative flex min-h-[300px] items-center overflow-hidden rounded-2xl border border-[#EAEAEA] bg-[#171717] sm:min-h-[390px] lg:min-h-[470px]"
+        className="group relative flex min-h-[300px] items-center overflow-hidden rounded-2xl border border-[#EAEAEA] bg-[#171717] sm:min-h-[420px] lg:h-[540px]"
         onMouseEnter={() => setPaused(true)}
         onMouseLeave={() => setPaused(false)}
         onFocus={() => setPaused(true)}
@@ -82,14 +82,14 @@ export function HeroBanner({ settings, slides }: HeroBannerProps) {
                 alt={slide.headline}
                 loading={idx === 0 ? 'eager' : 'lazy'}
                 fallbackVariant="banner"
-                className="h-full w-full object-cover object-[center_20%]"
+                className="h-full w-full object-cover object-[72%_center] sm:object-[center_45%]"
               />
             </div>
           );
         })}
 
         {/* Subtle dark gradient scrim for crisp text legibility without flat color blocks */}
-        <div className="pointer-events-none absolute inset-0 bg-gradient-to-r from-black/85 via-black/50 to-black/15" />
+        <div className="pointer-events-none absolute inset-0 bg-gradient-to-r from-black/75 via-black/35 to-transparent" />
         <div className="pointer-events-none absolute inset-0 bg-gradient-to-t from-black/45 via-transparent to-black/10" />
 
         {/* Editorial text only (no colored buttons) */}

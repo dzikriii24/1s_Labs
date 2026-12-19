@@ -19,7 +19,7 @@ INSERT INTO site_settings (setting_key, setting_value) VALUES
   ('hero_description', 'Explore football jerseys from iconic clubs and national teams, all in one collection.'),
   ('hero_cta_label', 'Explore Jerseys'),
   ('hero_cta_url', '/products'),
-  ('hero_image_url', 'https://i.pinimg.com/1200x/74/9d/81/749d812e2f6779f7ce6d93d3c0697565.jpg'),
+  ('hero_image_url', '/images/banner-studio-rack.jpg'),
   ('contact_email', 'hello@1slabs.my.id'),
   ('contact_whatsapp', '6285156296580'),
   ('contact_instagram', 'https://instagram.com/1slabs'),

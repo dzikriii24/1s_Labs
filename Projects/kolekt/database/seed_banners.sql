@@ -26,7 +26,7 @@ INSERT INTO hero_banners (eyebrow, headline, description, image_url, link_url, s
     'Football Jersey Archive',
     'Your Club. Your Colors.',
     'Explore football jerseys from iconic clubs and national teams, all in one collection.',
-    'https://i.pinimg.com/1200x/74/9d/81/749d812e2f6779f7ce6d93d3c0697565.jpg',
+    '/images/banner-studio-rack.jpg',
     '/products',
     1,
     1
@@ -34,22 +34,22 @@ INSERT INTO hero_banners (eyebrow, headline, description, image_url, link_url, s
   (
     'Matchday Essentials',
     'Home & Away Editions.',
-    'Discover iconic club kits engineered for pitch performance and timeless style.',
-    'https://i.pinimg.com/1200x/60/d9/02/60d90217f76620974546b4d5db071516.jpg',
+    'Discover current-season club kits engineered for pitch performance and everyday wear.',
+    '/images/hero-editorial.jpg',
     '/collections/home-jerseys',
     2,
     1
   ),
   (
-    'Featured Campaign',
-    'Third & Special Kits.',
-    'Explore standout alternate jerseys from leading European clubs and manufacturers.',
-    'https://i.pinimg.com/1200x/d2/07/b8/d207b80189cc2d85764280cc2a9e0be7.jpg',
-    '/clubs/real-madrid',
+    'Heritage Selection',
+    'Timeless Archival Cuts.',
+    'Classic collared silhouettes and heritage stripes inspired by memorable football eras.',
+    '/images/banner-heritage.jpg',
+    '/collections/retro-classics',
     3,
     1
   );
 
 UPDATE site_settings
-SET setting_value = 'https://i.pinimg.com/1200x/74/9d/81/749d812e2f6779f7ce6d93d3c0697565.jpg'
+SET setting_value = '/images/banner-studio-rack.jpg'
 WHERE setting_key = 'hero_image_url';
