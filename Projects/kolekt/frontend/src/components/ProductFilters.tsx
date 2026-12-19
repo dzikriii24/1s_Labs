@@ -1,4 +1,5 @@
-import { SlidersHorizontal, X } from 'lucide-react';
+import { useEffect, useMemo, useRef, useState } from 'react';
+import { ArrowUpDown, Check, ChevronDown, Search, SlidersHorizontal, X } from 'lucide-react';
 import type { CatalogFacets } from '../types/catalog';
 
 export interface ActiveFilterState {
@@ -25,6 +26,175 @@ interface ProductFiltersProps {
   totalCount?: number;
 }
 
+interface FilterOption {
+  value: string;
+  label: string;
+  count?: number;
+}
+
+interface PopoverSelectProps {
+  label: string;
+  allLabel: string;
+  value: string;
+  options: FilterOption[];
+  onSelect: (val: string) => void;
+  searchable?: boolean;
+  align?: 'left' | 'right';
+}
+
+function PopoverSelect({
+  label,
+  allLabel,
+  value,
+  options,
+  onSelect,
+  searchable = false,
+  align = 'left',
+}: PopoverSelectProps) {
+  const [open, setOpen] = useState(false);
+  const [search, setSearch] = useState('');
+  const ref = useRef<HTMLDivElement>(null);
+
+  useEffect(() => {
+    if (!open) return;
+    const onOutside = (e: MouseEvent) => {
+      if (ref.current && !ref.current.contains(e.target as Node)) {
+        setOpen(false);
+      }
+    };
+    const onEsc = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') setOpen(false);
+    };
+    document.addEventListener('mousedown', onOutside);
+    window.addEventListener('keydown', onEsc);
+    return () => {
+      document.removeEventListener('mousedown', onOutside);
+      window.removeEventListener('keydown', onEsc);
+    };
+  }, [open]);
+
+  useEffect(() => {
+    if (!open) setSearch('');
+  }, [open]);
+
+  const activeOption = options.find((o) => o.value === value);
+  const filteredOptions = useMemo(() => {
+    const q = search.trim().toLowerCase();
+    if (!q) return options;
+    return options.filter((o) => o.label.toLowerCase().includes(q));
+  }, [options, search]);
+
+  const isSelected = Boolean(value);
+
+  return (
+    <div ref={ref} className="relative">
+      <button
+        type="button"
+        onClick={() => setOpen((prev) => !prev)}
+        aria-expanded={open}
+        className={`inline-flex h-9 items-center gap-2 rounded-full border px-3.5 text-xs font-medium transition-all ${
+          isSelected
+            ? 'border-[#171717] bg-[#171717] text-white'
+            : open
+              ? 'border-[#171717] bg-white text-[#171717]'
+              : 'border-[#EAEAEA] bg-white text-[#525252] hover:border-[#D4D4D4] hover:text-[#171717]'
+        }`}
+      >
+        <span className="truncate max-w-[160px]">
+          {isSelected ? `${label}: ${activeOption?.label ?? value}` : label}
+        </span>
+        <ChevronDown
+          className={`h-3.5 w-3.5 shrink-0 transition-transform duration-150 ${
+            open ? 'rotate-180' : ''
+          } ${isSelected ? 'text-white/80' : 'text-[#A3A3A3]'}`}
+        />
+      </button>
+
+      {open && (
+        <div
+          className={`absolute top-full z-30 mt-2 w-64 overflow-hidden rounded-xl border border-[#EAEAEA] bg-white shadow-lg ${
+            align === 'right' ? 'right-0' : 'left-0'
+          }`}
+        >
+          {searchable && (
+            <div className="border-b border-[#EAEAEA] p-2">
+              <div className="relative">
+                <Search className="pointer-events-none absolute left-2.5 top-1/2 h-3.5 w-3.5 -translate-y-1/2 text-[#A3A3A3]" />
+                <input
+                  type="search"
+                  value={search}
+                  onChange={(e) => setSearch(e.target.value)}
+                  placeholder={`Search ${label.toLowerCase()}...`}
+                  autoFocus
+                  className="h-8 w-full rounded-lg bg-[#F8F8F8] pl-8 pr-2.5 text-xs text-[#171717] placeholder-[#A3A3A3] focus:outline-none"
+                />
+              </div>
+            </div>
+          )}
+
+          <div className="max-h-64 overflow-y-auto p-1.5">
+            {!search.trim() && (
+              <button
+                type="button"
+                onClick={() => {
+                  onSelect('');
+                  setOpen(false);
+                }}
+                className={`flex w-full items-center justify-between rounded-lg px-2.5 py-2 text-left text-xs transition-colors ${
+                  !value
+                    ? 'bg-[#F8F8F8] font-semibold text-[#171717]'
+                    : 'text-[#525252] hover:bg-[#F8F8F8] hover:text-[#171717]'
+                }`}
+              >
+                <span>{allLabel}</span>
+                {!value && <Check className="h-3.5 w-3.5 text-[#171717]" />}
+              </button>
+            )}
+
+            {filteredOptions.length > 0 ? (
+              filteredOptions.map((opt) => {
+                const selected = opt.value === value;
+                return (
+                  <button
+                    key={opt.value}
+                    type="button"
+                    onClick={() => {
+                      onSelect(selected ? '' : opt.value);
+                      setOpen(false);
+                    }}
+                    className={`flex w-full items-center justify-between gap-2 rounded-lg px-2.5 py-2 text-left text-xs transition-colors ${
+                      selected
+                        ? 'bg-[#F8F8F8] font-semibold text-[#171717]'
+                        : 'text-[#525252] hover:bg-[#F8F8F8] hover:text-[#171717]'
+                    }`}
+                  >
+                    <span className="truncate">{opt.label}</span>
+                    <span className="flex shrink-0 items-center gap-1.5">
+                      {typeof opt.count === 'number' && (
+                        <span className="text-[11px] font-normal text-[#A3A3A3]">{opt.count}</span>
+                      )}
+                      {selected && <Check className="h-3.5 w-3.5 text-[#171717]" />}
+                    </span>
+                  </button>
+                );
+              })
+            ) : (
+              <p className="px-3 py-4 text-center text-xs text-[#A3A3A3]">No matches found</p>
+            )}
+          </div>
+        </div>
+      )}
+    </div>
+  );
+}
+
+const SORT_OPTIONS = [
+  { value: 'newest', label: 'Newest' },
+  { value: 'price_asc', label: 'Price: Low to High' },
+  { value: 'price_desc', label: 'Price: High to Low' },
+  { value: 'name_asc', label: 'Name: A – Z' },
+];
+
 export function ProductFilters({
   values,
   facets,
@@ -36,6 +206,31 @@ export function ProductFilters({
   showSearch = false,
   totalCount,
 }: ProductFiltersProps) {
+  const [mobileFiltersOpen, setMobileFiltersOpen] = useState(false);
+  const [sortOpen, setSortOpen] = useState(false);
+  const [priceOpen, setPriceOpen] = useState(false);
+  const sortRef = useRef<HTMLDivElement>(null);
+  const priceRef = useRef<HTMLDivElement>(null);
+
+  useEffect(() => {
+    const onOutside = (e: MouseEvent) => {
+      if (sortRef.current && !sortRef.current.contains(e.target as Node)) setSortOpen(false);
+      if (priceRef.current && !priceRef.current.contains(e.target as Node)) setPriceOpen(false);
+    };
+    const onEsc = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') {
+        setSortOpen(false);
+        setPriceOpen(false);
+      }
+    };
+    document.addEventListener('mousedown', onOutside);
+    window.addEventListener('keydown', onEsc);
+    return () => {
+      document.removeEventListener('mousedown', onOutside);
+      window.removeEventListener('keydown', onEsc);
+    };
+  }, []);
+
   const seasons = facets?.seasons ?? [];
   const productTypes = facets?.product_types ?? [];
   const hasPriceData =
@@ -44,176 +239,292 @@ export function ProductFilters({
     facets?.price_range?.max !== null &&
     facets?.price_range?.max !== undefined;
 
-  const hasActiveFilters = Boolean(
-    values.q ||
-      values.category ||
-      values.brand ||
-      values.club ||
-      values.season ||
-      values.type ||
-      values.min_price ||
-      values.max_price
-  );
+  const categoryOptions: FilterOption[] = (facets?.categories ?? []).map((c) => ({
+    value: c.slug,
+    label: c.name,
+    count: c.product_count,
+  }));
 
-  const selectClass =
-    'h-9 rounded-lg border border-[#EAEAEA] bg-white px-3 text-xs font-medium text-[#171717] transition-colors hover:border-[#D4D4D4] focus:border-[#171717] focus:outline-none sm:text-sm';
+  const clubOptions: FilterOption[] = (facets?.clubs ?? []).map((cl) => ({
+    value: cl.slug,
+    label: cl.name,
+    count: cl.product_count,
+  }));
+
+  const brandOptions: FilterOption[] = (facets?.brands ?? []).map((b) => ({
+    value: b.slug,
+    label: b.name,
+    count: b.product_count,
+  }));
+
+  const seasonOptions: FilterOption[] = seasons.map((s) => ({ value: s, label: s }));
+  const typeOptions: FilterOption[] = productTypes.map((t) => ({ value: t, label: t }));
+
+  // Build removable active filter chips
+  const activeChips: { key: keyof ActiveFilterState; label: string; clearPatch: Partial<ActiveFilterState> }[] = [];
+  if (values.q) activeChips.push({ key: 'q', label: `"${values.q}"`, clearPatch: { q: '' } });
+  if (values.category) {
+    const label = categoryOptions.find((o) => o.value === values.category)?.label ?? values.category;
+    activeChips.push({ key: 'category', label: `Category: ${label}`, clearPatch: { category: '' } });
+  }
+  if (values.club) {
+    const label = clubOptions.find((o) => o.value === values.club)?.label ?? values.club;
+    activeChips.push({ key: 'club', label: `Club: ${label}`, clearPatch: { club: '' } });
+  }
+  if (values.brand) {
+    const label = brandOptions.find((o) => o.value === values.brand)?.label ?? values.brand;
+    activeChips.push({ key: 'brand', label: `Brand: ${label}`, clearPatch: { brand: '' } });
+  }
+  if (values.season) {
+    activeChips.push({ key: 'season', label: `Season: ${values.season}`, clearPatch: { season: '' } });
+  }
+  if (values.type) {
+    activeChips.push({ key: 'type', label: `Type: ${values.type}`, clearPatch: { type: '' } });
+  }
+  if (values.min_price || values.max_price) {
+    const range = `${values.min_price || '0'} – ${values.max_price || '∞'}`;
+    activeChips.push({
+      key: 'min_price',
+      label: `Price: ${range}`,
+      clearPatch: { min_price: '', max_price: '' },
+    });
+  }
+
+  const currentSort = SORT_OPTIONS.find((s) => s.value === (values.sort || 'newest')) ?? SORT_OPTIONS[0];
+  const hasAnyFacet =
+    (showCategory && categoryOptions.length > 0) ||
+    (showClub && clubOptions.length > 0) ||
+    (showBrand && brandOptions.length > 0) ||
+    seasonOptions.length > 0 ||
+    typeOptions.length > 0 ||
+    hasPriceData;
 
   return (
-    <div className="mb-8 space-y-4 rounded-xl border border-[#EAEAEA] bg-[#F8F8F8] p-4">
+    <div className="mb-8 space-y-3 border-b border-[#EAEAEA] pb-5">
+      {/* Top Toolbar: Search + Mobile Filter Toggle + Item Count + Sort Popover */}
       <div className="flex flex-wrap items-center justify-between gap-3">
-        <div className="flex items-center gap-2 text-xs font-medium text-[#525252]">
-          <SlidersHorizontal className="h-3.5 w-3.5" />
-          <span>Filter &amp; Sort</span>
+        <div className="flex flex-1 flex-wrap items-center gap-2.5">
+          {showSearch && (
+            <div className="relative w-full sm:max-w-xs">
+              <Search className="pointer-events-none absolute left-3 top-1/2 h-3.5 w-3.5 -translate-y-1/2 text-[#A3A3A3]" />
+              <input
+                type="search"
+                value={values.q || ''}
+                onChange={(e) => onChange({ q: e.target.value })}
+                placeholder="Filter by keyword..."
+                aria-label="Filter by keyword"
+                className="h-9 w-full rounded-full border border-[#EAEAEA] bg-[#F8F8F8] pl-9 pr-8 text-xs text-[#171717] placeholder-[#737373] transition-colors focus:border-[#171717] focus:bg-white focus:outline-none sm:text-sm"
+              />
+              {values.q && (
+                <button
+                  type="button"
+                  onClick={() => onChange({ q: '' })}
+                  aria-label="Clear keyword"
+                  className="absolute right-2.5 top-1/2 -translate-y-1/2 text-[#A3A3A3] hover:text-[#171717]"
+                >
+                  <X className="h-3.5 w-3.5" />
+                </button>
+              )}
+            </div>
+          )}
+
+          {hasAnyFacet && (
+            <button
+              type="button"
+              onClick={() => setMobileFiltersOpen((prev) => !prev)}
+              className="inline-flex h-9 items-center gap-2 rounded-full border border-[#EAEAEA] bg-white px-3.5 text-xs font-medium text-[#171717] sm:hidden"
+            >
+              <SlidersHorizontal className="h-3.5 w-3.5" />
+              <span>Filters</span>
+              {activeChips.length > 0 && (
+                <span className="flex h-4 min-w-4 items-center justify-center rounded-full bg-[#171717] px-1 text-[10px] text-white">
+                  {activeChips.length}
+                </span>
+              )}
+            </button>
+          )}
+
           {typeof totalCount === 'number' && (
-            <span className="text-[#A3A3A3]">
-              · {totalCount} {totalCount === 1 ? 'item' : 'items'}
+            <span className="text-xs font-medium text-[#737373]">
+              {totalCount} {totalCount === 1 ? 'product' : 'products'}
             </span>
           )}
         </div>
 
-        <div className="flex items-center gap-2">
-          {hasActiveFilters && (
-            <button
-              type="button"
-              onClick={onReset}
-              className="inline-flex items-center gap-1 rounded-lg px-2.5 py-1.5 text-xs font-medium text-[#737373] transition-colors hover:bg-white hover:text-[#171717]"
-            >
-              <X className="h-3.5 w-3.5" />
-              Reset
-            </button>
-          )}
-
-          <select
+        {/* Custom Sort Dropdown */}
+        <div ref={sortRef} className="relative">
+          <button
+            type="button"
+            onClick={() => setSortOpen((prev) => !prev)}
+            aria-expanded={sortOpen}
             aria-label="Sort products"
-            value={values.sort || 'newest'}
-            onChange={(e) => onChange({ sort: e.target.value })}
-            className={selectClass}
+            className="inline-flex h-9 items-center gap-2 rounded-full border border-[#EAEAEA] bg-white px-3.5 text-xs font-medium text-[#171717] transition-colors hover:border-[#D4D4D4]"
           >
-            <option value="newest">Sort: Newest</option>
-            <option value="price_asc">Price: Low to High</option>
-            <option value="price_desc">Price: High to Low</option>
-            <option value="name_asc">Name: A – Z</option>
-          </select>
+            <ArrowUpDown className="h-3.5 w-3.5 text-[#737373]" />
+            <span>{currentSort.label}</span>
+            <ChevronDown
+              className={`h-3.5 w-3.5 text-[#A3A3A3] transition-transform duration-150 ${
+                sortOpen ? 'rotate-180' : ''
+              }`}
+            />
+          </button>
+
+          {sortOpen && (
+            <div className="absolute right-0 top-full z-30 mt-2 w-48 overflow-hidden rounded-xl border border-[#EAEAEA] bg-white p-1.5 shadow-lg">
+              {SORT_OPTIONS.map((opt) => {
+                const active = opt.value === currentSort.value;
+                return (
+                  <button
+                    key={opt.value}
+                    type="button"
+                    onClick={() => {
+                      onChange({ sort: opt.value });
+                      setSortOpen(false);
+                    }}
+                    className={`flex w-full items-center justify-between rounded-lg px-2.5 py-2 text-left text-xs transition-colors ${
+                      active
+                        ? 'bg-[#F8F8F8] font-semibold text-[#171717]'
+                        : 'text-[#525252] hover:bg-[#F8F8F8] hover:text-[#171717]'
+                    }`}
+                  >
+                    <span>{opt.label}</span>
+                    {active && <Check className="h-3.5 w-3.5 text-[#171717]" />}
+                  </button>
+                );
+              })}
+            </div>
+          )}
         </div>
       </div>
 
-      <div className="flex flex-wrap items-center gap-2.5">
-        {showSearch && (
-          <input
-            type="search"
-            value={values.q || ''}
-            onChange={(e) => onChange({ q: e.target.value })}
-            placeholder="Filter by keyword..."
-            aria-label="Filter by keyword"
-            className="h-9 min-w-[180px] flex-1 rounded-lg border border-[#EAEAEA] bg-white px-3 text-xs text-[#171717] placeholder-[#737373] focus:border-[#171717] focus:outline-none sm:max-w-xs sm:text-sm"
-          />
-        )}
-
-        {showCategory && facets?.categories && facets.categories.length > 0 && (
-          <select
-            aria-label="Filter by category"
-            value={values.category || ''}
-            onChange={(e) => onChange({ category: e.target.value })}
-            className={selectClass}
-          >
-            <option value="">All Categories</option>
-            {facets.categories.map((cat) => (
-              <option key={cat.id} value={cat.slug}>
-                {cat.name}
-              </option>
-            ))}
-          </select>
-        )}
-
-        {showClub && facets?.clubs && facets.clubs.length > 0 && (
-          <select
-            aria-label="Filter by club or national team"
-            value={values.club || ''}
-            onChange={(e) => onChange({ club: e.target.value })}
-            className={selectClass}
-          >
-            <option value="">All Clubs &amp; Teams</option>
-            {facets.clubs.map((cl) => (
-              <option key={cl.id} value={cl.slug}>
-                {cl.name}
-              </option>
-            ))}
-          </select>
-        )}
-
-        {showBrand && facets?.brands && facets.brands.length > 0 && (
-          <select
-            aria-label="Filter by brand"
-            value={values.brand || ''}
-            onChange={(e) => onChange({ brand: e.target.value })}
-            className={selectClass}
-          >
-            <option value="">All Brands</option>
-            {facets.brands.map((b) => (
-              <option key={b.id} value={b.slug}>
-                {b.name}
-              </option>
-            ))}
-          </select>
-        )}
-
-        {seasons.length > 0 && (
-          <select
-            aria-label="Filter by season"
-            value={values.season || ''}
-            onChange={(e) => onChange({ season: e.target.value })}
-            className={selectClass}
-          >
-            <option value="">All Seasons</option>
-            {seasons.map((season) => (
-              <option key={season} value={season}>
-                {season}
-              </option>
-            ))}
-          </select>
-        )}
-
-        {productTypes.length > 0 && (
-          <select
-            aria-label="Filter by jersey type"
-            value={values.type || ''}
-            onChange={(e) => onChange({ type: e.target.value })}
-            className={selectClass}
-          >
-            <option value="">All Types</option>
-            {productTypes.map((type) => (
-              <option key={type} value={type}>
-                {type}
-              </option>
-            ))}
-          </select>
-        )}
-
-        {hasPriceData && (
-          <div className="flex items-center gap-1.5">
-            <input
-              type="number"
-              min={0}
-              value={values.min_price || ''}
-              onChange={(e) => onChange({ min_price: e.target.value })}
-              placeholder="Min price"
-              aria-label="Minimum price"
-              className="h-9 w-28 rounded-lg border border-[#EAEAEA] bg-white px-2.5 text-xs text-[#171717] placeholder-[#737373] focus:border-[#171717] focus:outline-none"
+      {/* Filter Pills Row (Always visible on sm+, toggleable on mobile) */}
+      {hasAnyFacet && (
+        <div
+          className={`${
+            mobileFiltersOpen ? 'flex' : 'hidden sm:flex'
+          } flex-wrap items-center gap-2 pt-1`}
+        >
+          {showCategory && categoryOptions.length > 0 && (
+            <PopoverSelect
+              label="Category"
+              allLabel="All Categories"
+              value={values.category || ''}
+              options={categoryOptions}
+              onSelect={(val) => onChange({ category: val })}
             />
-            <span className="text-xs text-[#A3A3A3]">–</span>
-            <input
-              type="number"
-              min={0}
-              value={values.max_price || ''}
-              onChange={(e) => onChange({ max_price: e.target.value })}
-              placeholder="Max price"
-              aria-label="Maximum price"
-              className="h-9 w-28 rounded-lg border border-[#EAEAEA] bg-white px-2.5 text-xs text-[#171717] placeholder-[#737373] focus:border-[#171717] focus:outline-none"
+          )}
+
+          {showClub && clubOptions.length > 0 && (
+            <PopoverSelect
+              label="Club"
+              allLabel="All Clubs & Teams"
+              value={values.club || ''}
+              options={clubOptions}
+              searchable
+              onSelect={(val) => onChange({ club: val })}
             />
-          </div>
-        )}
-      </div>
+          )}
+
+          {showBrand && brandOptions.length > 0 && (
+            <PopoverSelect
+              label="Brand"
+              allLabel="All Brands"
+              value={values.brand || ''}
+              options={brandOptions}
+              onSelect={(val) => onChange({ brand: val })}
+            />
+          )}
+
+          {seasonOptions.length > 0 && (
+            <PopoverSelect
+              label="Season"
+              allLabel="All Seasons"
+              value={values.season || ''}
+              options={seasonOptions}
+              onSelect={(val) => onChange({ season: val })}
+            />
+          )}
+
+          {typeOptions.length > 0 && (
+            <PopoverSelect
+              label="Kit Type"
+              allLabel="All Kit Types"
+              value={values.type || ''}
+              options={typeOptions}
+              onSelect={(val) => onChange({ type: val })}
+            />
+          )}
+
+          {hasPriceData && (
+            <div ref={priceRef} className="relative">
+              <button
+                type="button"
+                onClick={() => setPriceOpen((prev) => !prev)}
+                className={`inline-flex h-9 items-center gap-2 rounded-full border px-3.5 text-xs font-medium transition-all ${
+                  values.min_price || values.max_price
+                    ? 'border-[#171717] bg-[#171717] text-white'
+                    : 'border-[#EAEAEA] bg-white text-[#525252] hover:border-[#D4D4D4] hover:text-[#171717]'
+                }`}
+              >
+                <span>Price</span>
+                <ChevronDown className="h-3.5 w-3.5 text-[#A3A3A3]" />
+              </button>
+              {priceOpen && (
+                <div className="absolute left-0 top-full z-30 mt-2 w-60 rounded-xl border border-[#EAEAEA] bg-white p-3 shadow-lg">
+                  <p className="mb-2 text-[11px] font-semibold uppercase tracking-wider text-[#737373]">
+                    Price Range
+                  </p>
+                  <div className="flex items-center gap-2">
+                    <input
+                      type="number"
+                      min={0}
+                      value={values.min_price || ''}
+                      onChange={(e) => onChange({ min_price: e.target.value })}
+                      placeholder="Min"
+                      aria-label="Minimum price"
+                      className="h-8 w-full rounded-lg border border-[#EAEAEA] bg-[#F8F8F8] px-2.5 text-xs text-[#171717] focus:border-[#171717] focus:bg-white focus:outline-none"
+                    />
+                    <span className="text-xs text-[#A3A3A3]">–</span>
+                    <input
+                      type="number"
+                      min={0}
+                      value={values.max_price || ''}
+                      onChange={(e) => onChange({ max_price: e.target.value })}
+                      placeholder="Max"
+                      aria-label="Maximum price"
+                      className="h-8 w-full rounded-lg border border-[#EAEAEA] bg-[#F8F8F8] px-2.5 text-xs text-[#171717] focus:border-[#171717] focus:bg-white focus:outline-none"
+                    />
+                  </div>
+                </div>
+              )}
+            </div>
+          )}
+        </div>
+      )}
+
+      {/* Active Removable Filter Chips */}
+      {activeChips.length > 0 && (
+        <div className="flex flex-wrap items-center gap-2 pt-1">
+          {activeChips.map((chip) => (
+            <button
+              key={chip.key}
+              type="button"
+              onClick={() => onChange(chip.clearPatch)}
+              className="inline-flex items-center gap-1.5 rounded-full border border-[#EAEAEA] bg-[#F8F8F8] px-3 py-1 text-[11px] font-medium text-[#171717] transition-colors hover:border-[#171717] hover:bg-white"
+            >
+              <span>{chip.label}</span>
+              <X className="h-3 w-3 text-[#737373]" />
+            </button>
+          ))}
+          <button
+            type="button"
+            onClick={onReset}
+            className="px-2 py-1 text-[11px] font-medium text-[#737373] transition-colors hover:text-[#171717] hover:underline"
+          >
+            Clear all
+          </button>
+        </div>
+      )}
     </div>
   );
 }
-
