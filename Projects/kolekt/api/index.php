@@ -406,6 +406,18 @@ try {
     if ($route === '/home') {
         $settings = getSiteSettings($pdo);
 
+        $bannersRows = $pdo->query("
+            SELECT id, eyebrow, headline, description, image_url, link_url, sort_order
+            FROM hero_banners
+            WHERE is_active = 1
+            ORDER BY sort_order ASC, id ASC
+        ")->fetchAll();
+        $banners = array_map(static function (array $b): array {
+            $b['id'] = (int)$b['id'];
+            $b['sort_order'] = (int)$b['sort_order'];
+            return $b;
+        }, $bannersRows);
+
         $featuredStmt = $pdo->query(baseProductSelect() . " WHERE p.is_published = 1 AND p.is_featured = 1 ORDER BY p.created_at DESC, p.id DESC LIMIT 8");
         $featuredProducts = array_map('formatProductRow', $featuredStmt->fetchAll());
 
@@ -473,6 +485,7 @@ try {
         sendJson([
             'ok' => true,
             'settings' => $settings,
+            'banners' => $banners,
             'featured_products' => $featuredProducts,
             'recent_products' => $recentProducts,
             'clubs' => array_map($formatClub, $clubsRows),

@@ -59,7 +59,7 @@ export function HomePage() {
   return (
     <div className="pb-20">
       {/* 1. Hero Banner */}
-      <HeroBanner settings={data?.settings ?? {}} />
+      <HeroBanner settings={data?.settings ?? {}} slides={data?.banners} />
 
       {/* 2. Featured Jerseys */}
       <section className="mx-auto max-w-[1280px] px-4 pt-14 sm:px-6 sm:pt-20 lg:px-8">

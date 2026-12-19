@@ -151,9 +151,20 @@ export interface CatalogFacets {
   }[];
 }
 
+export interface HeroBannerSlide {
+  id: number;
+  eyebrow: string | null;
+  headline: string;
+  description: string | null;
+  image_url: string;
+  link_url: string | null;
+  sort_order: number;
+}
+
 export interface HomePayload {
   ok: boolean;
   settings: SiteSettings;
+  banners?: HeroBannerSlide[];
   featured_products: ProductSummary[];
   recent_products: ProductSummary[];
   clubs: Club[];
