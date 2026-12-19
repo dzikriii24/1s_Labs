@@ -2,6 +2,7 @@ import { useCallback, useEffect, useState } from 'react';
 import { Link, useParams, useSearchParams } from 'react-router-dom';
 import { ChevronRight, ExternalLink } from 'lucide-react';
 import { catalogApi } from '../services/api';
+import { useCms } from '../contexts/SettingsContext';
 import { useSeo } from '../hooks/useSeo';
 import { SafeImage } from '../components/SafeImage';
 import { ProductGrid } from '../components/ProductGrid';
@@ -16,12 +17,13 @@ import type { Brand, CatalogFacets, PaginationMeta, ProductSummary } from '../ty
 export function BrandDetailPage() {
   const { slug = '' } = useParams();
   const [searchParams, setSearchParams] = useSearchParams();
+  const { catalogSettings, features } = useCms();
 
   const [brand, setBrand] = useState<Brand | null>(null);
   const [products, setProducts] = useState<ProductSummary[]>([]);
   const [pagination, setPagination] = useState<PaginationMeta>({
     page: 1,
-    limit: 12,
+    limit: catalogSettings.products_per_page || 12,
     total: 0,
     total_pages: 0,
   });
@@ -31,8 +33,8 @@ export function BrandDetailPage() {
   const [error, setError] = useState<string | null>(null);
 
   useSeo({
-    title: brand ? brand.name : 'Brand',
-    description: brand?.description || 'Explore brand products on KOLEKT.',
+    title: brand ? (brand.seo_title || brand.name) : 'Brand',
+    description: brand?.seo_description || brand?.description || 'Explore brand products on KOLEKT.',
   });
 
   const filters: ActiveFilterState = {
@@ -134,6 +136,7 @@ export function BrandDetailPage() {
 
   return (
     <div className="mx-auto max-w-[1280px] px-4 py-8 sm:px-6 sm:py-10 lg:px-8">
+      {features.breadcrumbs_enabled !== false && catalogSettings.show_breadcrumbs !== false && (
       <nav aria-label="Breadcrumb" className="mb-6 flex items-center gap-1.5 text-xs text-[#737373]">
         <Link to="/" className="hover:text-[#171717]">
           Home
@@ -145,6 +148,7 @@ export function BrandDetailPage() {
         <ChevronRight className="h-3.5 w-3.5" />
         <span className="font-medium text-[#171717]">{brand.name}</span>
       </nav>
+      )}
 
       <section className="mb-8 overflow-hidden rounded-2xl border border-[#EAEAEA] bg-[#F8F8F8]">
         {brand.cover_image_url && (

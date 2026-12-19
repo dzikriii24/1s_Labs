@@ -1,5 +1,6 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { ArrowUpDown, Check, ChevronDown, Search, SlidersHorizontal, X } from 'lucide-react';
+import { useCms } from '../contexts/SettingsContext';
 import { SafeImage } from './SafeImage';
 import type { CatalogFacets } from '../types/catalog';
 
@@ -235,11 +236,16 @@ export function ProductFilters({
   showSearch = false,
   totalCount,
 }: ProductFiltersProps) {
+  const { catalogSettings, features } = useCms();
   const [mobileFiltersOpen, setMobileFiltersOpen] = useState(false);
   const [sortOpen, setSortOpen] = useState(false);
   const [priceOpen, setPriceOpen] = useState(false);
   const sortRef = useRef<HTMLDivElement>(null);
   const priceRef = useRef<HTMLDivElement>(null);
+
+  const ef = catalogSettings.enabled_filters;
+  const allowFilters = features.filters_enabled !== false && catalogSettings.show_filters !== false;
+  const allowSorting = features.sorting_enabled !== false && catalogSettings.show_sorting !== false;
 
   useEffect(() => {
     const onOutside = (e: MouseEvent) => {
@@ -345,24 +351,29 @@ export function ProductFilters({
     });
   }
 
-  const currentSort = SORT_OPTIONS.find((s) => s.value === (values.sort || 'newest')) ?? SORT_OPTIONS[0];
+  const currentSort = SORT_OPTIONS.find((s) => s.value === (values.sort || catalogSettings.default_sort || 'newest')) ?? SORT_OPTIONS[0];
   const hasAnyFacet =
-    (showCategory && categoryOptions.length > 0) ||
-    (showClub && clubOptions.length > 0) ||
-    (showBrand && brandOptions.length > 0) ||
-    seasonOptions.length > 0 ||
-    typeOptions.length > 0 ||
-    hasPriceData;
+    allowFilters &&
+    ((showCategory && ef.category !== false && categoryOptions.length > 0) ||
+      (showClub && ef.club !== false && clubOptions.length > 0) ||
+      (showBrand && ef.brand !== false && brandOptions.length > 0) ||
+      (ef.season !== false && seasonOptions.length > 0) ||
+      (ef.product_type !== false && typeOptions.length > 0) ||
+      (ef.price_range !== false && features.prices_enabled !== false && hasPriceData));
 
   const activeEntityType = values.entity_type || '';
   const hasPriceFilter = Boolean(values.min_price || values.max_price);
+
+  if (!allowFilters && !allowSorting && !showSearch) {
+    return null;
+  }
 
   return (
     <div className="mb-8 space-y-3 border-b border-[#EAEAEA] pb-5">
       {/* Top Toolbar: Segmented Tabs or Search + Mobile Filter Toggle + Item Count + Sort Popover */}
       <div className="flex flex-wrap items-center justify-between gap-3">
         <div className="flex flex-1 flex-wrap items-center gap-2.5">
-          {showEntityTabs && (
+          {showEntityTabs && allowFilters && ef.entity_type !== false && (
             <div
               role="tablist"
               aria-label="Filter by team scope"
@@ -448,6 +459,7 @@ export function ProductFilters({
           )}
 
           {/* Custom Sort Dropdown */}
+          {allowSorting && (
           <div ref={sortRef} className="relative">
             <button
               type="button"
@@ -491,6 +503,7 @@ export function ProductFilters({
               </div>
             )}
           </div>
+          )}
         </div>
       </div>
 
@@ -501,7 +514,7 @@ export function ProductFilters({
             mobileFiltersOpen ? 'flex' : 'hidden sm:flex'
           } flex-wrap items-center gap-2 pt-1`}
         >
-          {showCategory && categoryOptions.length > 0 && (
+          {showCategory && ef.category !== false && categoryOptions.length > 0 && (
             <PopoverSelect
               label="Category"
               allLabel="All Categories"
@@ -511,7 +524,7 @@ export function ProductFilters({
             />
           )}
 
-          {showClub && clubOptions.length > 0 && (
+          {showClub && ef.club !== false && clubOptions.length > 0 && (
             <PopoverSelect
               label="Club"
               allLabel="All Clubs & Teams"
@@ -522,7 +535,7 @@ export function ProductFilters({
             />
           )}
 
-          {showBrand && brandOptions.length > 0 && (
+          {showBrand && ef.brand !== false && brandOptions.length > 0 && (
             <PopoverSelect
               label="Brand"
               allLabel="All Brands"
@@ -532,7 +545,7 @@ export function ProductFilters({
             />
           )}
 
-          {seasonOptions.length > 0 && (
+          {ef.season !== false && seasonOptions.length > 0 && (
             <PopoverSelect
               label="Season"
               allLabel="All Seasons"
@@ -542,7 +555,7 @@ export function ProductFilters({
             />
           )}
 
-          {typeOptions.length > 0 && (
+          {ef.product_type !== false && typeOptions.length > 0 && (
             <PopoverSelect
               label="Kit Type"
               allLabel="All Kit Types"
@@ -552,7 +565,7 @@ export function ProductFilters({
             />
           )}
 
-          {hasPriceData && (
+          {ef.price_range !== false && features.prices_enabled !== false && hasPriceData && (
             <div ref={priceRef} className="relative">
               <button
                 type="button"

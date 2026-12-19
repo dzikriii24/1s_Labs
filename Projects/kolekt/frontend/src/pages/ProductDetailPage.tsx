@@ -1,14 +1,15 @@
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import { Link, useParams } from 'react-router-dom';
-import { Check, ChevronRight, Copy, MessageCircle, Minus, Plus, Share2, ShieldCheck } from 'lucide-react';
+import { Check, ChevronRight, Copy, ExternalLink, MessageCircle, Minus, Plus, Share2, ShieldCheck } from 'lucide-react';
 import { catalogApi } from '../services/api';
+import { useCms } from '../contexts/SettingsContext';
 import { useSeo } from '../hooks/useSeo';
 import { ProductGallery } from '../components/ProductGallery';
 import { SizeChartCard } from '../components/SizeChartCard';
 import { ProductGrid } from '../components/ProductGrid';
 import { PageLoadingState } from '../components/LoadingState';
 import { EmptyState, ErrorState } from '../components/EmptyState';
-import { buildWhatsAppUrl, formatPrice } from '../utils/format';
+import { buildWhatsAppUrl, formatPrice, isValidExternalUrl } from '../utils/format';
 import type { ProductDetail, ProductSummary, ProductVariant } from '../types/catalog';
 
 const COMPANY_WHATSAPP_FALLBACK = '6285156296580';
@@ -22,6 +23,7 @@ interface SpecItem {
 
 export function ProductDetailPage() {
   const { slug = '' } = useParams();
+  const { productDetailSettings: pd, features, contact, seo } = useCms();
 
   const [product, setProduct] = useState<ProductDetail | null>(null);
   const [related, setRelated] = useState<ProductSummary[]>([]);
@@ -34,9 +36,38 @@ export function ProductDetailPage() {
   const [notFound, setNotFound] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
+  const productJsonLd = useMemo(() => {
+    if (!product || seo.product_json_ld_enabled === false) return null;
+    const base: Record<string, unknown> = {
+      '@context': 'https://schema.org',
+      '@type': 'Product',
+      name: product.name,
+      description: product.description || product.short_description || product.name,
+      image: product.images.map((i) => i.image_url).filter(Boolean),
+    };
+    if (product.sku) base.sku = product.sku;
+    if (product.brand) {
+      base.brand = { '@type': 'Brand', name: product.brand.name };
+    }
+    if (product.price !== null && features.prices_enabled !== false) {
+      base.offers = {
+        '@type': 'Offer',
+        priceCurrency: product.currency || 'IDR',
+        price: product.price,
+        availability:
+          product.stock_status?.toLowerCase().includes('out') || product.stock_status?.toLowerCase().includes('sold')
+            ? 'https://schema.org/OutOfStock'
+            : 'https://schema.org/InStock',
+      };
+    }
+    return base;
+  }, [product, seo.product_json_ld_enabled, features.prices_enabled]);
+
   useSeo({
-    title: product ? product.name : 'Product Detail',
-    description: product?.description || 'View product details and specifications on KOLEKT.',
+    title: product ? (product.seo_title || product.name) : 'Product Detail',
+    description: product?.seo_description || product?.short_description || product?.description || 'View product details and specifications on KOLEKT.',
+    image: product?.images?.[0]?.image_url || undefined,
+    jsonLd: productJsonLd,
   });
 
   const load = useCallback(() => {
@@ -51,10 +82,9 @@ export function ProductDetailPage() {
       .then((res) => {
         setProduct(res.product);
         setRelated(res.related_products);
-        setDefaultWhatsapp(res.default_whatsapp || COMPANY_WHATSAPP_FALLBACK);
+        setDefaultWhatsapp(res.default_whatsapp || contact.whatsapp_number || COMPANY_WHATSAPP_FALLBACK);
         setQuantity(1);
 
-        // Pre-select default available variant per group (prefer 'M' for Size)
         const defaults: Record<string, ProductVariant> = {};
         const groups = new Map<string, ProductVariant[]>();
         for (const v of res.product.variants ?? []) {
@@ -82,7 +112,7 @@ export function ProductDetailPage() {
       .finally(() => setLoading(false));
 
     return () => controller.abort();
-  }, [slug]);
+  }, [slug, contact.whatsapp_number]);
 
   useEffect(() => {
     const cancel = load();
@@ -111,7 +141,7 @@ export function ProductDetailPage() {
         });
         return;
       } catch {
-        // User cancelled or share unsupported, fall back to clipboard
+        // Fallback to clipboard
       }
     }
     try {
@@ -119,7 +149,7 @@ export function ProductDetailPage() {
       setCopied(true);
       setTimeout(() => setCopied(false), 2200);
     } catch {
-      // Ignore clipboard failure
+      // Ignore
     }
   };
 
@@ -160,7 +190,7 @@ export function ProductDetailPage() {
 
   const activePriceOverride = Object.values(selectedVariants).find((v) => v.price_override !== null)?.price_override;
   const displayPrice = formatPrice(activePriceOverride ?? product.price, product.currency);
-  const whatsappNumber = (product.whatsapp_number || defaultWhatsapp || COMPANY_WHATSAPP_FALLBACK).trim();
+  const whatsappNumber = (product.whatsapp_number || contact.whatsapp_number || defaultWhatsapp || COMPANY_WHATSAPP_FALLBACK).trim();
 
   const selectedVariantPairs = Object.entries(selectedVariants).map(([group, opt]) => ({
     group,
@@ -175,21 +205,23 @@ export function ProductDetailPage() {
     brandName: product.brand?.name,
     season: product.season,
     productType: product.product_type,
-    priceLabel: displayPrice,
+    priceLabel: features.prices_enabled !== false && pd.show_price !== false ? displayPrice : null,
     selectedVariants: selectedVariantPairs,
     quantity,
   });
 
-  // Build structured specification grid items cleanly
   const specItems: SpecItem[] = [];
-  if (product.club) {
+  if (product.sku) {
+    specItems.push({ label: 'SKU', value: product.sku, copyable: true });
+  }
+  if (product.club && pd.show_club !== false) {
     specItems.push({
       label: product.club.entity_type === 'national_team' ? 'National Team' : 'Club',
       value: product.club.name,
       to: `/clubs/${product.club.slug}`,
     });
   }
-  if (product.brand) {
+  if (product.brand && pd.show_brand !== false) {
     specItems.push({
       label: 'Manufacturer',
       value: product.brand.name,
@@ -218,6 +250,7 @@ export function ProductDetailPage() {
     });
   }
   if (product.color) specItems.push({ label: 'Colorway', value: product.color });
+  if (product.material) specItems.push({ label: 'Material', value: product.material });
   if (product.condition_status) specItems.push({ label: 'Condition', value: product.condition_status });
   if (product.authenticity_status) specItems.push({ label: 'Authenticity', value: product.authenticity_status });
 
@@ -230,54 +263,59 @@ export function ProductDetailPage() {
     });
   }
 
+  const showBreadcrumbs = features.breadcrumbs_enabled !== false && pd.show_breadcrumbs !== false;
+  const showPrice = features.prices_enabled !== false && pd.show_price !== false;
+  const showAvail = features.availability_enabled !== false && pd.show_availability !== false;
+  const showSpecs = features.specifications_enabled !== false && pd.show_specifications !== false;
+  const showRelated = features.related_products_enabled !== false && pd.show_related_products !== false;
+  const showWhatsapp = features.whatsapp_button_enabled !== false && pd.show_whatsapp_button !== false && contact.whatsapp_enabled !== false;
+  const showShare = features.sharing_enabled !== false && pd.show_share_button !== false;
+
   return (
     <div className="mx-auto max-w-[1280px] px-4 py-8 sm:px-6 sm:py-10 lg:px-8">
-      {/* Breadcrumb */}
-      <nav aria-label="Breadcrumb" className="mb-8 flex flex-wrap items-center gap-1.5 text-xs text-[#737373]">
-        <Link to="/" className="hover:text-[#171717]">
-          Home
-        </Link>
-        <ChevronRight className="h-3.5 w-3.5" />
-        {product.category && (
-          <>
-            <Link to={`/category/${product.category.slug}`} className="hover:text-[#171717]">
-              {product.category.name}
-            </Link>
-            <ChevronRight className="h-3.5 w-3.5" />
-          </>
-        )}
-        {product.club && (
-          <>
-            <Link to={`/clubs/${product.club.slug}`} className="hover:text-[#171717]">
-              {product.club.name}
-            </Link>
-            <ChevronRight className="h-3.5 w-3.5" />
-          </>
-        )}
-        <span className="truncate font-medium text-[#171717]">{product.name}</span>
-      </nav>
+      {showBreadcrumbs && (
+        <nav aria-label="Breadcrumb" className="mb-8 flex flex-wrap items-center gap-1.5 text-xs text-[#737373]">
+          <Link to="/" className="hover:text-[#171717]">Home</Link>
+          <ChevronRight className="h-3.5 w-3.5" />
+          {product.category && (
+            <>
+              <Link to={`/category/${product.category.slug}`} className="hover:text-[#171717]">{product.category.name}</Link>
+              <ChevronRight className="h-3.5 w-3.5" />
+            </>
+          )}
+          {product.club && pd.show_club !== false && (
+            <>
+              <Link to={`/clubs/${product.club.slug}`} className="hover:text-[#171717]">{product.club.name}</Link>
+              <ChevronRight className="h-3.5 w-3.5" />
+            </>
+          )}
+          <span className="truncate font-medium text-[#171717]">{product.name}</span>
+        </nav>
+      )}
 
-      {/* Main Split Layout */}
       <div className="grid grid-cols-1 gap-10 lg:grid-cols-12 lg:gap-12">
-        {/* Left: Multi-Image Gallery with Zoom + Master Size Chart */}
         <div className="lg:col-span-6">
           <ProductGallery images={product.images} productName={product.name} />
-          <SizeChartCard
-            sizeChart={product.size_chart}
-            selectedSize={selectedVariants['Size']?.variant_label}
-          />
+          {pd.show_image_attribution && product.images[0]?.attribution && (
+            <p className="mt-2.5 text-[11px] text-[#737373]">
+              Image: {product.images[0].attribution}
+              {product.images[0].source_platform ? ` · ${product.images[0].source_platform}` : ''}
+            </p>
+          )}
+          {pd.show_size_chart !== false && (
+            <SizeChartCard sizeChart={product.size_chart} selectedSize={selectedVariants['Size']?.variant_label} />
+          )}
         </div>
 
-        {/* Right: Information, Variants, Order CTA & Structured Specifications */}
         <div className="lg:col-span-6">
           <div className="flex flex-wrap items-center gap-2 text-xs font-medium text-[#737373]">
-            {product.club && (
+            {pd.show_club !== false && product.club && (
               <Link to={`/clubs/${product.club.slug}`} className="hover:text-[#171717] hover:underline">
                 {product.club.name}
               </Link>
             )}
-            {product.club && product.brand && <span>·</span>}
-            {product.brand && (
+            {pd.show_club !== false && product.club && pd.show_brand !== false && product.brand && <span>·</span>}
+            {pd.show_brand !== false && product.brand && (
               <Link to={`/brand/${product.brand.slug}`} className="hover:text-[#171717] hover:underline">
                 {product.brand.name}
               </Link>
@@ -292,12 +330,9 @@ export function ProductDetailPage() {
             )}
           </div>
 
-          <h1 className="mt-2.5 text-2xl font-bold tracking-tight text-[#171717] sm:text-3xl">
-            {product.name}
-          </h1>
+          <h1 className="mt-2.5 text-2xl font-bold tracking-tight text-[#171717] sm:text-3xl">{product.name}</h1>
 
-          {/* Verification & Stock info */}
-          {(product.authenticity_status || product.stock_status) && (
+          {showAvail && (product.authenticity_status || product.stock_status) && (
             <div className="mt-3.5 flex flex-wrap items-center gap-2">
               {product.authenticity_status && (
                 <span className="inline-flex items-center gap-1 rounded-md border border-[#EAEAEA] bg-[#F8F8F8] px-2.5 py-1 text-xs font-medium text-[#525252]">
@@ -313,28 +348,22 @@ export function ProductDetailPage() {
             </div>
           )}
 
-          {displayPrice && (
+          {showPrice && displayPrice && (
             <p className="mt-5 text-2xl font-semibold tracking-tight text-[#171717]">{displayPrice}</p>
           )}
 
-          {product.description && (
+          {pd.show_description !== false && product.description && (
             <p className="mt-5 text-sm leading-relaxed text-[#525252]">{product.description}</p>
           )}
 
-          {/* Dynamic Variants + Quantity Selector */}
           <div className="mt-7 space-y-5 border-t border-[#EAEAEA] pt-6">
             {variantGroups.map(([groupName, options]) => (
               <div key={groupName}>
                 <div className="flex items-center justify-between">
-                  <p className="text-xs font-semibold uppercase tracking-wider text-[#171717]">
-                    {groupName}
-                  </p>
+                  <p className="text-xs font-semibold uppercase tracking-wider text-[#171717]">{groupName}</p>
                   {selectedVariants[groupName] && (
                     <span className="text-xs text-[#737373]">
-                      Selected:{' '}
-                      <strong className="font-medium text-[#171717]">
-                        {selectedVariants[groupName].variant_label}
-                      </strong>
+                      Selected: <strong className="font-medium text-[#171717]">{selectedVariants[groupName].variant_label}</strong>
                     </span>
                   )}
                 </div>
@@ -346,12 +375,7 @@ export function ProductDetailPage() {
                         key={opt.id}
                         type="button"
                         disabled={!opt.is_available}
-                        onClick={() =>
-                          setSelectedVariants((prev) => ({
-                            ...prev,
-                            [groupName]: opt,
-                          }))
-                        }
+                        onClick={() => setSelectedVariants((prev) => ({ ...prev, [groupName]: opt }))}
                         className={`min-w-[44px] rounded-lg border px-3.5 py-2 text-xs font-medium transition-colors ${
                           isSelected
                             ? 'border-[#171717] bg-[#171717] text-white'
@@ -368,59 +392,60 @@ export function ProductDetailPage() {
               </div>
             ))}
 
-            {/* Quantity Stepper */}
-            <div>
-              <p className="text-xs font-semibold uppercase tracking-wider text-[#171717]">
-                Quantity
-              </p>
-              <div className="mt-2.5 inline-flex items-center rounded-lg border border-[#EAEAEA] bg-white">
-                <button
-                  type="button"
-                  onClick={() => setQuantity((q) => Math.max(1, q - 1))}
-                  aria-label="Decrease quantity"
-                  className="flex h-9 w-9 items-center justify-center text-[#525252] transition-colors hover:bg-[#F8F8F8] hover:text-[#171717]"
-                >
-                  <Minus className="h-3.5 w-3.5" />
-                </button>
-                <span className="min-w-10 text-center text-xs font-semibold text-[#171717]">
-                  {quantity}
-                </span>
-                <button
-                  type="button"
-                  onClick={() => setQuantity((q) => Math.min(99, q + 1))}
-                  aria-label="Increase quantity"
-                  className="flex h-9 w-9 items-center justify-center text-[#525252] transition-colors hover:bg-[#F8F8F8] hover:text-[#171717]"
-                >
-                  <Plus className="h-3.5 w-3.5" />
-                </button>
+            {showWhatsapp && (
+              <div>
+                <p className="text-xs font-semibold uppercase tracking-wider text-[#171717]">Quantity</p>
+                <div className="mt-2.5 inline-flex items-center rounded-lg border border-[#EAEAEA] bg-white">
+                  <button type="button" onClick={() => setQuantity((q) => Math.max(1, q - 1))} aria-label="Decrease quantity" className="flex h-9 w-9 items-center justify-center text-[#525252] transition-colors hover:bg-[#F8F8F8] hover:text-[#171717]">
+                    <Minus className="h-3.5 w-3.5" />
+                  </button>
+                  <span className="min-w-10 text-center text-xs font-semibold text-[#171717]">{quantity}</span>
+                  <button type="button" onClick={() => setQuantity((q) => Math.min(99, q + 1))} aria-label="Increase quantity" className="flex h-9 w-9 items-center justify-center text-[#525252] transition-colors hover:bg-[#F8F8F8] hover:text-[#171717]">
+                    <Plus className="h-3.5 w-3.5" />
+                  </button>
+                </div>
               </div>
-            </div>
+            )}
           </div>
 
-          {/* Primary Action: Direct Company WhatsApp Order */}
           <div className="mt-8 flex flex-wrap items-center gap-3">
-            <a
-              href={whatsappUrl}
-              target="_blank"
-              rel="noopener noreferrer"
-              className="inline-flex flex-1 items-center justify-center gap-2 rounded-lg bg-[#171717] px-6 py-3.5 text-sm font-medium text-white transition-colors hover:bg-[#333333] sm:flex-initial sm:min-w-[240px]"
-            >
-              <MessageCircle className="h-4 w-4" />
-              Order via WhatsApp
-            </a>
+            {showWhatsapp && (
+              <a
+                href={whatsappUrl}
+                target="_blank"
+                rel="noopener noreferrer"
+                className="inline-flex flex-1 items-center justify-center gap-2 rounded-lg bg-[#171717] px-6 py-3.5 text-sm font-medium text-white transition-colors hover:bg-[#333333] sm:flex-initial sm:min-w-[240px]"
+              >
+                <MessageCircle className="h-4 w-4" />
+                {pd.whatsapp_cta_label || 'Order via WhatsApp'}
+              </a>
+            )}
 
-            <button
-              type="button"
-              onClick={handleShare}
-              className="inline-flex items-center justify-center gap-2 rounded-lg border border-[#EAEAEA] bg-white px-4 py-3.5 text-sm font-medium text-[#171717] transition-colors hover:border-[#171717]"
-            >
-              {copied ? <Check className="h-4 w-4" /> : <Share2 className="h-4 w-4" />}
-              {copied ? 'Link Copied' : 'Share'}
-            </button>
+            {pd.show_external_cta && isValidExternalUrl(product.external_url) && (
+              <a
+                href={product.external_url!}
+                target="_blank"
+                rel="noopener noreferrer"
+                className="inline-flex items-center justify-center gap-2 rounded-lg border border-[#EAEAEA] bg-white px-4 py-3.5 text-sm font-medium text-[#171717] transition-colors hover:border-[#171717]"
+              >
+                Official Reference
+                <ExternalLink className="h-4 w-4" />
+              </a>
+            )}
+
+            {showShare && (
+              <button
+                type="button"
+                onClick={handleShare}
+                className="inline-flex items-center justify-center gap-2 rounded-lg border border-[#EAEAEA] bg-white px-4 py-3.5 text-sm font-medium text-[#171717] transition-colors hover:border-[#171717]"
+              >
+                {copied ? <Check className="h-4 w-4" /> : <Share2 className="h-4 w-4" />}
+                {copied ? 'Link Copied' : 'Share'}
+              </button>
+            )}
           </div>
 
-          {/* Clean Structured Specifications & Details Grid */}
-          {specItems.length > 0 && (
+          {showSpecs && specItems.length > 0 && (
             <section className="mt-10 overflow-hidden rounded-2xl border border-[#EAEAEA] bg-white">
               <div className="border-b border-[#EAEAEA] bg-[#F8F8F8] px-5 py-3.5">
                 <h2 className="text-xs font-semibold uppercase tracking-wider text-[#171717]">
@@ -434,24 +459,15 @@ export function ProductDetailPage() {
                     key={`${item.label}-${idx}`}
                     className={`flex flex-col justify-between gap-1 px-5 py-3.5 sm:border-b sm:border-[#EAEAEA] ${
                       idx % 2 === 0 ? 'sm:border-r sm:border-[#EAEAEA]' : ''
-                    } ${
-                      idx >= specItems.length - (specItems.length % 2 === 0 ? 2 : 1)
-                        ? 'sm:border-b-0'
-                        : ''
-                    }`}
+                    } ${idx >= specItems.length - (specItems.length % 2 === 0 ? 2 : 1) ? 'sm:border-b-0' : ''}`}
                   >
-                    <dt className="text-[11px] font-medium uppercase tracking-wider text-[#737373]">
-                      {item.label}
-                    </dt>
+                    <dt className="text-[11px] font-medium uppercase tracking-wider text-[#737373]">{item.label}</dt>
                     <dd className="flex items-center justify-between gap-2 text-sm font-medium text-[#171717]">
                       {item.to ? (
-                        <Link to={item.to} className="hover:underline">
-                          {item.value}
-                        </Link>
+                        <Link to={item.to} className="hover:underline">{item.value}</Link>
                       ) : (
                         <span>{item.value}</span>
                       )}
-
                       {item.copyable && (
                         <button
                           type="button"
@@ -481,8 +497,7 @@ export function ProductDetailPage() {
         </div>
       </div>
 
-      {/* Related Products */}
-      {related.length > 0 && (
+      {showRelated && related.length > 0 && (
         <section className="mt-16 border-t border-[#EAEAEA] pt-14">
           <h2 className="mb-6 text-xl font-bold tracking-tight text-[#171717]">Related Items</h2>
           <ProductGrid products={related} />

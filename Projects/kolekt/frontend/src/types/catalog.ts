@@ -13,6 +13,11 @@ export interface SiteSettings {
   contact_instagram?: string;
   contact_website?: string;
   contact_location?: string;
+  store_name?: string;
+  store_address?: string;
+  store_hours?: string;
+  store_appointment_note?: string;
+  store_map_query?: string;
   [key: string]: string | undefined;
 }
 
@@ -22,6 +27,8 @@ export interface Category {
   slug: string;
   description: string | null;
   image_url: string | null;
+  seo_title?: string | null;
+  seo_description?: string | null;
   product_count: number;
 }
 
@@ -34,6 +41,8 @@ export interface Brand {
   description: string | null;
   country: string | null;
   website_url: string | null;
+  seo_title?: string | null;
+  seo_description?: string | null;
   product_count: number;
 }
 
@@ -48,6 +57,8 @@ export interface Club {
   logo_url: string | null;
   cover_image_url: string | null;
   description: string | null;
+  seo_title?: string | null;
+  seo_description?: string | null;
   is_featured?: boolean;
   product_count: number;
 }
@@ -94,10 +105,13 @@ export interface ProductSummary {
   id: number;
   name: string;
   slug: string;
+  sku?: string | null;
   badge: string | null;
   season: string | null;
   product_type: string | null;
   color: string | null;
+  material?: string | null;
+  short_description?: string | null;
   description: string | null;
   price: number | null;
   currency: string;
@@ -106,6 +120,8 @@ export interface ProductSummary {
   authenticity_status: string | null;
   external_url: string | null;
   whatsapp_number: string | null;
+  seo_title?: string | null;
+  seo_description?: string | null;
   is_featured: boolean;
   created_at: string;
   primary_image: string | null;
@@ -149,6 +165,7 @@ export interface PaginationMeta {
 export interface CatalogFacets {
   seasons: string[];
   product_types: string[];
+  availabilities?: string[];
   price_range: { min: number | null; max: number | null };
   categories?: { id: number; name: string; slug: string; product_count: number }[];
   brands?: { id: number; name: string; slug: string; product_count: number }[];
@@ -169,8 +186,47 @@ export interface HeroBannerSlide {
   headline: string;
   description: string | null;
   image_url: string;
+  mobile_image_url?: string | null;
   link_url: string | null;
+  cta_label?: string | null;
+  show_overlay?: boolean;
+  text_align?: 'left' | 'center' | 'right';
+  overlay_opacity?: number;
+  banner_height?: string;
+  image_position?: string;
   sort_order: number;
+}
+
+export interface PublicNavItem {
+  id: number;
+  parent_id: number | null;
+  column_group: string | null;
+  label: string;
+  url: string;
+  target_type: string;
+  is_external: boolean;
+  open_new_tab: boolean;
+  icon: string | null;
+  dropdown_type: 'none' | 'custom' | 'catalog_master' | 'categories' | 'collections' | 'clubs' | 'brands';
+  sort_order: number;
+  children: PublicNavItem[];
+}
+
+export interface PublicPageMeta {
+  id: number;
+  title: string;
+  slug: string;
+  nav_label: string | null;
+  description: string | null;
+  content_html?: string | null;
+  cover_image_url: string | null;
+  layout_settings: Record<string, unknown>;
+  seo_title: string | null;
+  seo_description: string | null;
+  og_image_url: string | null;
+  status: 'published' | 'draft';
+  is_system: boolean;
+  is_active: boolean;
 }
 
 export interface NavigationPayload {
@@ -196,4 +252,3 @@ export interface HomePayload {
   categories: Category[];
   brands: Brand[];
 }
-

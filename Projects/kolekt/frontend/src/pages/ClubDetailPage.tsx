@@ -2,6 +2,7 @@ import { useCallback, useEffect, useState } from 'react';
 import { Link, useParams, useSearchParams } from 'react-router-dom';
 import { ChevronRight, Shirt } from 'lucide-react';
 import { catalogApi } from '../services/api';
+import { useCms } from '../contexts/SettingsContext';
 import { useSeo } from '../hooks/useSeo';
 import { SafeImage } from '../components/SafeImage';
 import { ProductGrid } from '../components/ProductGrid';
@@ -15,12 +16,13 @@ import type { CatalogFacets, Club, PaginationMeta, ProductSummary } from '../typ
 export function ClubDetailPage() {
   const { slug = '' } = useParams();
   const [searchParams, setSearchParams] = useSearchParams();
+  const { catalogSettings, features } = useCms();
 
   const [club, setClub] = useState<Club | null>(null);
   const [products, setProducts] = useState<ProductSummary[]>([]);
   const [pagination, setPagination] = useState<PaginationMeta>({
     page: 1,
-    limit: 12,
+    limit: catalogSettings.products_per_page || 12,
     total: 0,
     total_pages: 0,
   });
@@ -30,8 +32,8 @@ export function ClubDetailPage() {
   const [error, setError] = useState<string | null>(null);
 
   useSeo({
-    title: club ? `${club.name} Jerseys` : 'Club Collection',
-    description: club?.description || 'Explore verified football jerseys by club on KOLEKT.',
+    title: club ? (club.seo_title || `${club.name} Jerseys`) : 'Club Collection',
+    description: club?.seo_description || club?.description || 'Explore verified football jerseys by club on KOLEKT.',
   });
 
   const filters: ActiveFilterState = {
@@ -131,6 +133,7 @@ export function ClubDetailPage() {
   return (
     <div className="mx-auto max-w-[1280px] px-4 py-8 sm:px-6 sm:py-10 lg:px-8">
       {/* Breadcrumb */}
+      {features.breadcrumbs_enabled !== false && catalogSettings.show_breadcrumbs !== false && (
       <nav aria-label="Breadcrumb" className="mb-6 flex items-center gap-1.5 text-xs text-[#737373]">
         <Link to="/" className="hover:text-[#171717]">
           Home
@@ -142,6 +145,7 @@ export function ClubDetailPage() {
         <ChevronRight className="h-3.5 w-3.5" />
         <span className="font-medium text-[#171717]">{club.name}</span>
       </nav>
+      )}
 
       {/* Club Hero Header */}
       <section className="mb-8 overflow-hidden rounded-2xl border border-[#EAEAEA] bg-[#F8F8F8]">

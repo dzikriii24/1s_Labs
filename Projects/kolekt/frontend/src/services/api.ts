@@ -9,14 +9,27 @@ import type {
   PaginationMeta,
   ProductDetail,
   ProductSummary,
+  PublicNavItem,
+  PublicPageMeta,
   SiteSettings,
 } from '../types/catalog';
+import type { CmsConfigMap } from '../admin/types';
 
 const API_BASE = '/api';
 
+function isPreviewRequest(): boolean {
+  if (typeof window === 'undefined') return false;
+  return new URLSearchParams(window.location.search).get('preview') === '1';
+}
+
 async function fetchJson<T>(path: string, signal?: AbortSignal): Promise<T> {
-  const res = await fetch(`${API_BASE}${path}`, {
+  const preview = isPreviewRequest();
+  const fullPath = preview
+    ? `${path}${path.includes('?') ? '&' : '?'}preview=1`
+    : path;
+  const res = await fetch(`${API_BASE}${fullPath}`, {
     headers: { Accept: 'application/json' },
+    credentials: preview ? 'include' : 'same-origin',
     signal,
   });
   const data = await res.json().catch(() => ({ ok: false, error: 'Invalid server response' }));
@@ -40,6 +53,21 @@ function buildQuery(params: Record<string, string | number | undefined | null>):
 }
 
 export const catalogApi = {
+  getBootstrap(signal?: AbortSignal) {
+    return fetchJson<{
+      ok: boolean;
+      preview_mode: boolean;
+      settings: SiteSettings;
+      cms: Partial<CmsConfigMap>;
+      navbar_items: PublicNavItem[];
+      pages: Record<string, PublicPageMeta>;
+    }>('/bootstrap', signal);
+  },
+
+  getPage(slug: string, signal?: AbortSignal) {
+    return fetchJson<{ ok: boolean; page: PublicPageMeta }>(`/pages/${encodeURIComponent(slug)}`, signal);
+  },
+
   getHome(signal?: AbortSignal) {
     return fetchJson<HomePayload>('/home', signal);
   },
@@ -75,6 +103,7 @@ export const catalogApi = {
       entity_type?: string;
       season?: string;
       type?: string;
+      availability?: string;
       min_price?: string;
       max_price?: string;
       sort?: string;

@@ -2,63 +2,62 @@ import { useEffect, useRef, useState } from 'react';
 import { Link, NavLink, useLocation } from 'react-router-dom';
 import { ArrowRight, ChevronDown, Menu, Search } from 'lucide-react';
 import { catalogApi } from '../services/api';
+import { useCms } from '../contexts/SettingsContext';
 import { SafeImage } from './SafeImage';
 import { SearchModal } from './SearchModal';
 import { MobileNavigation } from './MobileNavigation';
-import type { NavigationPayload } from '../types/catalog';
+import type { NavigationPayload, PublicNavItem } from '../types/catalog';
 
-type DropdownKey = 'catalog' | 'categories' | 'collections' | 'clubs' | 'brands';
+type DropdownKey = 'catalog_master' | 'categories' | 'collections' | 'clubs' | 'brands' | 'custom';
 
-const NAV_ITEMS: { key?: DropdownKey; label: string; to: string }[] = [
-  { key: 'catalog', label: 'Catalog', to: '/products' },
-  { key: 'categories', label: 'Categories', to: '/categories' },
-  { key: 'collections', label: 'Collections', to: '/collections' },
-  { key: 'clubs', label: 'Clubs', to: '/clubs' },
-  { key: 'brands', label: 'Brands', to: '/brands' },
-  { label: 'About', to: '/about' },
-  { label: 'Contact', to: '/contact' },
+const FALLBACK_NAV_ITEMS: PublicNavItem[] = [
+  { id: 1, parent_id: null, column_group: null, label: 'Catalog', url: '/products', target_type: 'products', is_external: false, open_new_tab: false, icon: null, dropdown_type: 'catalog_master', sort_order: 1, children: [] },
+  { id: 2, parent_id: null, column_group: null, label: 'Categories', url: '/categories', target_type: 'categories', is_external: false, open_new_tab: false, icon: null, dropdown_type: 'categories', sort_order: 2, children: [] },
+  { id: 3, parent_id: null, column_group: null, label: 'Collections', url: '/collections', target_type: 'collections', is_external: false, open_new_tab: false, icon: null, dropdown_type: 'collections', sort_order: 3, children: [] },
+  { id: 4, parent_id: null, column_group: null, label: 'Clubs', url: '/clubs', target_type: 'clubs', is_external: false, open_new_tab: false, icon: null, dropdown_type: 'clubs', sort_order: 4, children: [] },
+  { id: 5, parent_id: null, column_group: null, label: 'Brands', url: '/brands', target_type: 'brands', is_external: false, open_new_tab: false, icon: null, dropdown_type: 'brands', sort_order: 5, children: [] },
+  { id: 6, parent_id: null, column_group: null, label: 'About', url: '/about', target_type: 'about', is_external: false, open_new_tab: false, icon: null, dropdown_type: 'none', sort_order: 6, children: [] },
+  { id: 7, parent_id: null, column_group: null, label: 'Contact', url: '/contact', target_type: 'contact', is_external: false, open_new_tab: false, icon: null, dropdown_type: 'none', sort_order: 7, children: [] },
 ];
 
 export function Navbar() {
   const { pathname, search } = useLocation();
+  const { identity, navbar, theme, features, navbarItems } = useCms();
+
   const [mobileOpen, setMobileOpen] = useState(false);
   const [searchOpen, setSearchOpen] = useState(false);
-  const [activeDropdown, setActiveDropdown] = useState<DropdownKey | null>(null);
+  const [activeDropdownId, setActiveDropdownId] = useState<number | null>(null);
   const [navData, setNavData] = useState<NavigationPayload | null>(null);
   const closeTimerRef = useRef<number | null>(null);
   const headerRef = useRef<HTMLElement>(null);
 
-  // Load dynamic master data for dropdowns once
   useEffect(() => {
     const controller = new AbortController();
     catalogApi
       .getNavigation(controller.signal)
       .then((res) => setNavData(res))
-      .catch(() => {
-        // Silent fallback if offline
-      });
+      .catch(() => {});
     return () => controller.abort();
   }, []);
 
-  // Close dropdowns on route change
   useEffect(() => {
-    setActiveDropdown(null);
+    setActiveDropdownId(null);
   }, [pathname, search]);
 
-  // Global keyboard shortcuts (Cmd/Ctrl+K for search, Esc for dropdown)
   useEffect(() => {
     const onKeyDown = (e: KeyboardEvent) => {
       if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === 'k') {
+        if (!features.search_enabled || !navbar.show_search) return;
         e.preventDefault();
-        setActiveDropdown(null);
+        setActiveDropdownId(null);
         setSearchOpen((prev) => !prev);
       } else if (e.key === 'Escape') {
-        setActiveDropdown(null);
+        setActiveDropdownId(null);
       }
     };
     const onClickOutside = (e: MouseEvent) => {
       if (headerRef.current && !headerRef.current.contains(e.target as Node)) {
-        setActiveDropdown(null);
+        setActiveDropdownId(null);
       }
     };
     window.addEventListener('keydown', onKeyDown);
@@ -67,20 +66,20 @@ export function Navbar() {
       window.removeEventListener('keydown', onKeyDown);
       document.removeEventListener('mousedown', onClickOutside);
     };
-  }, []);
+  }, [features.search_enabled, navbar.show_search]);
 
-  const openMenu = (key: DropdownKey) => {
+  const openMenu = (id: number) => {
     if (closeTimerRef.current) {
       window.clearTimeout(closeTimerRef.current);
       closeTimerRef.current = null;
     }
-    setActiveDropdown(key);
+    setActiveDropdownId(id);
   };
 
   const scheduleClose = () => {
     if (closeTimerRef.current) window.clearTimeout(closeTimerRef.current);
     closeTimerRef.current = window.setTimeout(() => {
-      setActiveDropdown(null);
+      setActiveDropdownId(null);
     }, 140);
   };
 
@@ -89,29 +88,90 @@ export function Navbar() {
       window.clearTimeout(closeTimerRef.current);
       closeTimerRef.current = null;
     }
-    setActiveDropdown(null);
+    setActiveDropdownId(null);
   };
+
+  // Filter out nav items pointing to disabled features/directories
+  const rawItems = navbarItems && navbarItems.length > 0 ? navbarItems : FALLBACK_NAV_ITEMS;
+  const visibleItems = rawItems.filter((item) => {
+    if (!features.categories_directory_enabled && (item.url === '/categories' || item.target_type === 'categories')) return false;
+    if (!features.collections_directory_enabled && (item.url === '/collections' || item.target_type === 'collections')) return false;
+    if (!features.clubs_directory_enabled && (item.url === '/clubs' || item.target_type === 'clubs')) return false;
+    if (!features.brands_directory_enabled && (item.url === '/brands' || item.target_type === 'brands')) return false;
+    if (!features.about_page_enabled && (item.url === '/about' || item.target_type === 'about')) return false;
+    if (!features.contact_page_enabled && (item.url === '/contact' || item.target_type === 'contact')) return false;
+    return true;
+  });
+
+  const navBg = navbar.bg_color || theme.navbar_bg_color || '#FFFFFF';
+  const showSearch = features.search_enabled !== false && navbar.show_search !== false;
 
   return (
     <>
-      <header ref={headerRef} className="sticky top-0 z-40 border-b border-[#EAEAEA] bg-white/95 backdrop-blur-sm">
-        <div className="mx-auto flex h-16 max-w-[1280px] items-center justify-between gap-4 px-4 sm:px-6 lg:px-8">
-          <div className="flex items-center gap-8">
-            <Link to="/" className="flex shrink-0 items-center" aria-label="KOLEKT Homepage">
-              <img
-                src="/images/logo-kolekt.png"
-                alt="KOLEKT"
-                className="h-[22px] w-auto object-contain sm:h-6"
-              />
+      <header
+        ref={headerRef}
+        className={`${navbar.sticky !== false ? 'sticky top-0' : ''} z-40 border-b backdrop-blur-sm`}
+        style={{
+          backgroundColor: navBg.startsWith('#') && navBg.toLowerCase() === '#ffffff' ? 'rgba(255,255,255,0.95)' : navBg,
+          borderColor: theme.border_color || '#EAEAEA',
+        }}
+      >
+        <div
+          className="mx-auto flex items-center justify-between gap-4 px-4 sm:px-6 lg:px-8"
+          style={{
+            maxWidth: theme.max_width || '1280px',
+            height: theme.navbar_height || '64px',
+          }}
+        >
+          <div className={`flex items-center gap-8 ${navbar.alignment === 'center' ? 'flex-1 justify-between' : ''}`}>
+            <Link to="/" className="flex shrink-0 items-center gap-2.5" aria-label={`${identity.site_name || 'KOLEKT'} Homepage`}>
+              {navbar.show_logo !== false && (
+                <img
+                  src={identity.logo_main || '/images/logo-kolekt.png'}
+                  alt={identity.site_name || 'KOLEKT'}
+                  className="h-[22px] w-auto object-contain sm:h-6"
+                />
+              )}
+              {navbar.show_site_name && (
+                <span className="text-sm font-bold tracking-tight" style={{ color: theme.text_primary_color }}>
+                  {identity.site_name || 'KOLEKT'}
+                </span>
+              )}
             </Link>
 
-            <nav className="hidden items-center gap-1 md:flex" aria-label="Main navigation">
-              {NAV_ITEMS.map((item) => {
-                if (!item.key) {
+            <nav
+              className={`hidden items-center gap-1 md:flex ${
+                navbar.alignment === 'right' ? 'ml-auto' : navbar.alignment === 'center' ? 'mx-auto' : ''
+              }`}
+              aria-label="Main navigation"
+            >
+              {visibleItems.map((item) => {
+                const hasDropdown: DropdownKey | null =
+                  item.dropdown_type !== 'none'
+                    ? item.dropdown_type
+                    : item.children.length > 0
+                      ? 'custom'
+                      : null;
+
+                if (!hasDropdown) {
+                  if (item.is_external) {
+                    return (
+                      <a
+                        key={item.id}
+                        href={item.url}
+                        target={item.open_new_tab ? '_blank' : undefined}
+                        rel={item.open_new_tab ? 'noopener noreferrer' : undefined}
+                        onMouseEnter={closeImmediately}
+                        className="rounded-lg px-3 py-2 text-sm font-medium text-[#737373] transition-colors hover:bg-[#F8F8F8] hover:text-[#171717]"
+                      >
+                        {item.label}
+                      </a>
+                    );
+                  }
                   return (
                     <NavLink
-                      key={item.to}
-                      to={item.to}
+                      key={item.id}
+                      to={item.url}
                       onMouseEnter={closeImmediately}
                       className={({ isActive }) =>
                         `rounded-lg px-3 py-2 text-sm font-medium transition-colors ${
@@ -124,51 +184,87 @@ export function Navbar() {
                   );
                 }
 
-                const key = item.key;
-                const isOpen = activeDropdown === key;
+                const isOpen = activeDropdownId === item.id;
+                const widthCls =
+                  hasDropdown === 'catalog_master'
+                    ? 'w-[540px]'
+                    : hasDropdown === 'clubs'
+                      ? 'w-[560px]'
+                      : 'w-72';
 
                 return (
                   <div
-                    key={item.to}
+                    key={item.id}
                     className="relative"
-                    onMouseEnter={() => openMenu(key)}
+                    onMouseEnter={() => openMenu(item.id)}
                     onMouseLeave={scheduleClose}
                   >
                     <div className="flex items-center">
-                      <NavLink
-                        to={item.to}
-                        onClick={closeImmediately}
-                        className={({ isActive }) =>
-                          `inline-flex items-center gap-1 rounded-lg px-3 py-2 text-sm font-medium transition-colors ${
-                            isOpen || isActive
-                              ? 'bg-[#F8F8F8] text-[#171717]'
-                              : 'text-[#737373] hover:bg-[#F8F8F8] hover:text-[#171717]'
-                          }`
-                        }
-                      >
-                        <span>{item.label}</span>
-                        <ChevronDown
-                          className={`h-3.5 w-3.5 transition-transform duration-200 ${
-                            isOpen ? 'rotate-180 text-[#171717]' : 'text-[#A3A3A3]'
+                      {item.is_external ? (
+                        <a
+                          href={item.url}
+                          target={item.open_new_tab ? '_blank' : undefined}
+                          rel={item.open_new_tab ? 'noopener noreferrer' : undefined}
+                          onClick={closeImmediately}
+                          className={`inline-flex items-center gap-1 rounded-lg px-3 py-2 text-sm font-medium transition-colors ${
+                            isOpen ? 'bg-[#F8F8F8] text-[#171717]' : 'text-[#737373] hover:bg-[#F8F8F8] hover:text-[#171717]'
                           }`}
-                        />
-                      </NavLink>
+                        >
+                          <span>{item.label}</span>
+                          <ChevronDown className={`h-3.5 w-3.5 transition-transform duration-200 ${isOpen ? 'rotate-180 text-[#171717]' : 'text-[#A3A3A3]'}`} />
+                        </a>
+                      ) : (
+                        <NavLink
+                          to={item.url}
+                          onClick={closeImmediately}
+                          className={({ isActive }) =>
+                            `inline-flex items-center gap-1 rounded-lg px-3 py-2 text-sm font-medium transition-colors ${
+                              isOpen || isActive ? 'bg-[#F8F8F8] text-[#171717]' : 'text-[#737373] hover:bg-[#F8F8F8] hover:text-[#171717]'
+                            }`
+                          }
+                        >
+                          <span>{item.label}</span>
+                          <ChevronDown className={`h-3.5 w-3.5 transition-transform duration-200 ${isOpen ? 'rotate-180 text-[#171717]' : 'text-[#A3A3A3]'}`} />
+                        </NavLink>
+                      )}
                     </div>
 
-                    {/* Dropdown Panels */}
                     {isOpen && (
-                      <div
-                        className={`absolute left-0 top-full pt-2 ${
-                          key === 'catalog'
-                            ? 'w-[540px]'
-                            : key === 'clubs'
-                              ? 'w-[560px]'
-                              : 'w-72'
-                        }`}
-                      >
+                      <div className={`absolute left-0 top-full pt-2 ${widthCls}`}>
                         <div className="overflow-hidden rounded-2xl border border-[#EAEAEA] bg-white shadow-xl">
+                          {/* Custom Child Dropdown */}
+                          {hasDropdown === 'custom' && (
+                            <div className="p-2">
+                              <ul className="space-y-0.5">
+                                {item.children.map((child) => (
+                                  <li key={child.id}>
+                                    {child.is_external ? (
+                                      <a
+                                        href={child.url}
+                                        target={child.open_new_tab ? '_blank' : undefined}
+                                        rel={child.open_new_tab ? 'noopener noreferrer' : undefined}
+                                        onClick={closeImmediately}
+                                        className="block rounded-lg px-3 py-2 text-xs font-medium text-[#171717] hover:bg-[#F8F8F8]"
+                                      >
+                                        {child.label}
+                                      </a>
+                                    ) : (
+                                      <Link
+                                        to={child.url}
+                                        onClick={closeImmediately}
+                                        className="block rounded-lg px-3 py-2 text-xs font-medium text-[#171717] hover:bg-[#F8F8F8]"
+                                      >
+                                        {child.label}
+                                      </Link>
+                                    )}
+                                  </li>
+                                ))}
+                              </ul>
+                            </div>
+                          )}
+
                           {/* 1. CATALOG MASTER DROPDOWN */}
-                          {key === 'catalog' && (
+                          {hasDropdown === 'catalog_master' && (
                             <div>
                               <div className="grid grid-cols-3 gap-6 p-5">
                                 <div>
@@ -177,25 +273,15 @@ export function Navbar() {
                                   </p>
                                   <ul className="space-y-1">
                                     <li>
-                                      <Link
-                                        to="/products"
-                                        onClick={closeImmediately}
-                                        className="block rounded-lg px-2.5 py-1.5 text-xs font-semibold text-[#171717] hover:bg-[#F8F8F8]"
-                                      >
+                                      <Link to="/products" onClick={closeImmediately} className="block rounded-lg px-2.5 py-1.5 text-xs font-semibold text-[#171717] hover:bg-[#F8F8F8]">
                                         All Products
                                       </Link>
                                     </li>
                                     {(navData?.categories ?? []).map((cat) => (
                                       <li key={cat.id}>
-                                        <Link
-                                          to={`/category/${cat.slug}`}
-                                          onClick={closeImmediately}
-                                          className="flex items-center justify-between rounded-lg px-2.5 py-1.5 text-xs text-[#525252] hover:bg-[#F8F8F8] hover:text-[#171717]"
-                                        >
+                                        <Link to={`/category/${cat.slug}`} onClick={closeImmediately} className="flex items-center justify-between rounded-lg px-2.5 py-1.5 text-xs text-[#525252] hover:bg-[#F8F8F8] hover:text-[#171717]">
                                           <span className="truncate">{cat.name}</span>
-                                          {cat.product_count > 0 && (
-                                            <span className="text-[11px] text-[#A3A3A3]">{cat.product_count}</span>
-                                          )}
+                                          {cat.product_count > 0 && <span className="text-[11px] text-[#A3A3A3]">{cat.product_count}</span>}
                                         </Link>
                                       </li>
                                     ))}
@@ -209,18 +295,11 @@ export function Navbar() {
                                   <ul className="space-y-1">
                                     {(navData?.product_types ?? []).map((type) => (
                                       <li key={type}>
-                                        <Link
-                                          to={`/products?type=${encodeURIComponent(type)}`}
-                                          onClick={closeImmediately}
-                                          className="block rounded-lg px-2.5 py-1.5 text-xs text-[#525252] hover:bg-[#F8F8F8] hover:text-[#171717]"
-                                        >
+                                        <Link to={`/products?type=${encodeURIComponent(type)}`} onClick={closeImmediately} className="block rounded-lg px-2.5 py-1.5 text-xs text-[#525252] hover:bg-[#F8F8F8] hover:text-[#171717]">
                                           {type}
                                         </Link>
                                       </li>
                                     ))}
-                                    {(!navData || navData.product_types.length === 0) && (
-                                      <li className="px-2.5 py-1.5 text-xs text-[#A3A3A3]">Loading types...</li>
-                                    )}
                                   </ul>
                                 </div>
 
@@ -231,28 +310,17 @@ export function Navbar() {
                                   <ul className="space-y-1">
                                     {(navData?.seasons ?? []).map((season) => (
                                       <li key={season}>
-                                        <Link
-                                          to={`/products?season=${encodeURIComponent(season)}`}
-                                          onClick={closeImmediately}
-                                          className="block rounded-lg px-2.5 py-1.5 text-xs text-[#525252] hover:bg-[#F8F8F8] hover:text-[#171717]"
-                                        >
+                                        <Link to={`/products?season=${encodeURIComponent(season)}`} onClick={closeImmediately} className="block rounded-lg px-2.5 py-1.5 text-xs text-[#525252] hover:bg-[#F8F8F8] hover:text-[#171717]">
                                           {season}
                                         </Link>
                                       </li>
                                     ))}
-                                    {(!navData || navData.seasons.length === 0) && (
-                                      <li className="px-2.5 py-1.5 text-xs text-[#A3A3A3]">Loading seasons...</li>
-                                    )}
                                   </ul>
                                 </div>
                               </div>
 
                               <div className="border-t border-[#EAEAEA] bg-[#F8F8F8] px-5 py-2.5">
-                                <Link
-                                  to="/products"
-                                  onClick={closeImmediately}
-                                  className="inline-flex items-center gap-1.5 text-xs font-medium text-[#171717] hover:underline"
-                                >
+                                <Link to="/products" onClick={closeImmediately} className="inline-flex items-center gap-1.5 text-xs font-medium text-[#171717] hover:underline">
                                   Explore full product catalog
                                   <ArrowRight className="h-3.5 w-3.5" />
                                 </Link>
@@ -261,7 +329,7 @@ export function Navbar() {
                           )}
 
                           {/* 2. CATEGORIES DROPDOWN */}
-                          {key === 'categories' && (
+                          {hasDropdown === 'categories' && (
                             <div>
                               <div className="p-2.5">
                                 <p className="px-2.5 py-1.5 text-[11px] font-semibold uppercase tracking-[0.12em] text-[#737373]">
@@ -270,26 +338,16 @@ export function Navbar() {
                                 <ul className="mt-1 space-y-0.5">
                                   {(navData?.categories ?? []).map((cat) => (
                                     <li key={cat.id}>
-                                      <Link
-                                        to={`/category/${cat.slug}`}
-                                        onClick={closeImmediately}
-                                        className="flex items-center justify-between rounded-lg px-2.5 py-2 text-xs font-medium text-[#171717] transition-colors hover:bg-[#F8F8F8]"
-                                      >
+                                      <Link to={`/category/${cat.slug}`} onClick={closeImmediately} className="flex items-center justify-between rounded-lg px-2.5 py-2 text-xs font-medium text-[#171717] transition-colors hover:bg-[#F8F8F8]">
                                         <span>{cat.name}</span>
-                                        <span className="text-[11px] font-normal text-[#A3A3A3]">
-                                          {cat.product_count} {cat.product_count === 1 ? 'item' : 'items'}
-                                        </span>
+                                        <span className="text-[11px] font-normal text-[#A3A3A3]">{cat.product_count} {cat.product_count === 1 ? 'item' : 'items'}</span>
                                       </Link>
                                     </li>
                                   ))}
                                 </ul>
                               </div>
                               <div className="border-t border-[#EAEAEA] bg-[#F8F8F8] px-5 py-2.5">
-                                <Link
-                                  to="/categories"
-                                  onClick={closeImmediately}
-                                  className="inline-flex items-center gap-1.5 text-xs font-medium text-[#171717] hover:underline"
-                                >
+                                <Link to="/categories" onClick={closeImmediately} className="inline-flex items-center gap-1.5 text-xs font-medium text-[#171717] hover:underline">
                                   All categories
                                   <ArrowRight className="h-3.5 w-3.5" />
                                 </Link>
@@ -298,7 +356,7 @@ export function Navbar() {
                           )}
 
                           {/* 3. COLLECTIONS DROPDOWN */}
-                          {key === 'collections' && (
+                          {hasDropdown === 'collections' && (
                             <div>
                               <div className="p-2.5">
                                 <p className="px-2.5 py-1.5 text-[11px] font-semibold uppercase tracking-[0.12em] text-[#737373]">
@@ -307,31 +365,19 @@ export function Navbar() {
                                 <ul className="mt-1 space-y-0.5">
                                   {(navData?.collections ?? []).map((col) => (
                                     <li key={col.id}>
-                                      <Link
-                                        to={`/collections/${col.slug}`}
-                                        onClick={closeImmediately}
-                                        className="flex items-center justify-between rounded-lg px-2.5 py-2 transition-colors hover:bg-[#F8F8F8]"
-                                      >
+                                      <Link to={`/collections/${col.slug}`} onClick={closeImmediately} className="flex items-center justify-between rounded-lg px-2.5 py-2 transition-colors hover:bg-[#F8F8F8]">
                                         <div>
                                           <p className="text-xs font-medium text-[#171717]">{col.name}</p>
-                                          {col.subtitle && (
-                                            <p className="text-[11px] text-[#737373]">{col.subtitle}</p>
-                                          )}
+                                          {col.subtitle && <p className="text-[11px] text-[#737373]">{col.subtitle}</p>}
                                         </div>
-                                        <span className="text-[11px] text-[#A3A3A3]">
-                                          {col.product_count}
-                                        </span>
+                                        <span className="text-[11px] text-[#A3A3A3]">{col.product_count}</span>
                                       </Link>
                                     </li>
                                   ))}
                                 </ul>
                               </div>
                               <div className="border-t border-[#EAEAEA] bg-[#F8F8F8] px-5 py-2.5">
-                                <Link
-                                  to="/collections"
-                                  onClick={closeImmediately}
-                                  className="inline-flex items-center gap-1.5 text-xs font-medium text-[#171717] hover:underline"
-                                >
+                                <Link to="/collections" onClick={closeImmediately} className="inline-flex items-center gap-1.5 text-xs font-medium text-[#171717] hover:underline">
                                   All collections
                                   <ArrowRight className="h-3.5 w-3.5" />
                                 </Link>
@@ -340,7 +386,7 @@ export function Navbar() {
                           )}
 
                           {/* 4. CLUBS & NATIONAL TEAMS DROPDOWN */}
-                          {key === 'clubs' && (
+                          {hasDropdown === 'clubs' && (
                             <div>
                               <div className="grid grid-cols-12 gap-5 p-5">
                                 <div className="col-span-7">
@@ -349,22 +395,9 @@ export function Navbar() {
                                   </p>
                                   <div className="grid grid-cols-2 gap-1">
                                     {(navData?.clubs ?? []).slice(0, 10).map((club) => (
-                                      <Link
-                                        key={club.id}
-                                        to={`/clubs/${club.slug}`}
-                                        onClick={closeImmediately}
-                                        className="flex items-center gap-2 rounded-lg px-2 py-1.5 transition-colors hover:bg-[#F8F8F8]"
-                                      >
-                                        <SafeImage
-                                          src={club.logo_url ?? undefined}
-                                          alt={club.name}
-                                          fallbackLabel={club.short_name || club.name}
-                                          fallbackVariant="crest"
-                                          className="h-5 w-5 shrink-0 object-contain"
-                                        />
-                                        <span className="truncate text-xs font-medium text-[#171717]">
-                                          {club.short_name || club.name}
-                                        </span>
+                                      <Link key={club.id} to={`/clubs/${club.slug}`} onClick={closeImmediately} className="flex items-center gap-2 rounded-lg px-2 py-1.5 transition-colors hover:bg-[#F8F8F8]">
+                                        <SafeImage src={club.logo_url ?? undefined} alt={club.name} fallbackLabel={club.short_name || club.name} fallbackVariant="crest" className="h-5 w-5 shrink-0 object-contain" />
+                                        <span className="truncate text-xs font-medium text-[#171717]">{club.short_name || club.name}</span>
                                       </Link>
                                     ))}
                                   </div>
@@ -376,29 +409,12 @@ export function Navbar() {
                                   </p>
                                   <div className="space-y-1">
                                     {(navData?.national_teams ?? []).slice(0, 6).map((team) => (
-                                      <Link
-                                        key={team.id}
-                                        to={`/clubs/${team.slug}`}
-                                        onClick={closeImmediately}
-                                        className="flex items-center justify-between gap-2 rounded-lg px-2 py-1.5 transition-colors hover:bg-[#F8F8F8]"
-                                      >
+                                      <Link key={team.id} to={`/clubs/${team.slug}`} onClick={closeImmediately} className="flex items-center justify-between gap-2 rounded-lg px-2 py-1.5 transition-colors hover:bg-[#F8F8F8]">
                                         <span className="flex min-w-0 items-center gap-2">
-                                          <SafeImage
-                                            src={team.logo_url ?? undefined}
-                                            alt={team.name}
-                                            fallbackLabel={team.name}
-                                            fallbackVariant="crest"
-                                            className="h-4 w-5 shrink-0 rounded-[2px] object-contain"
-                                          />
-                                          <span className="truncate text-xs font-medium text-[#171717]">
-                                            {team.name}
-                                          </span>
+                                          <SafeImage src={team.logo_url ?? undefined} alt={team.name} fallbackLabel={team.name} fallbackVariant="crest" className="h-4 w-5 shrink-0 rounded-[2px] object-contain" />
+                                          <span className="truncate text-xs font-medium text-[#171717]">{team.name}</span>
                                         </span>
-                                        {team.product_count > 0 && (
-                                          <span className="text-[11px] text-[#A3A3A3]">
-                                            {team.product_count}
-                                          </span>
-                                        )}
+                                        {team.product_count > 0 && <span className="text-[11px] text-[#A3A3A3]">{team.product_count}</span>}
                                       </Link>
                                     ))}
                                   </div>
@@ -406,19 +422,11 @@ export function Navbar() {
                               </div>
 
                               <div className="flex items-center justify-between border-t border-[#EAEAEA] bg-[#F8F8F8] px-5 py-2.5">
-                                <Link
-                                  to="/clubs?type=club"
-                                  onClick={closeImmediately}
-                                  className="inline-flex items-center gap-1.5 text-xs font-medium text-[#171717] hover:underline"
-                                >
+                                <Link to="/clubs?type=club" onClick={closeImmediately} className="inline-flex items-center gap-1.5 text-xs font-medium text-[#171717] hover:underline">
                                   All clubs ({navData?.clubs.length ?? 14})
                                   <ArrowRight className="h-3.5 w-3.5" />
                                 </Link>
-                                <Link
-                                  to="/clubs?type=national_team"
-                                  onClick={closeImmediately}
-                                  className="inline-flex items-center gap-1.5 text-xs font-medium text-[#525252] hover:text-[#171717] hover:underline"
-                                >
+                                <Link to="/clubs?type=national_team" onClick={closeImmediately} className="inline-flex items-center gap-1.5 text-xs font-medium text-[#525252] hover:text-[#171717] hover:underline">
                                   All national teams ({navData?.national_teams.length ?? 9})
                                   <ArrowRight className="h-3.5 w-3.5" />
                                 </Link>
@@ -427,7 +435,7 @@ export function Navbar() {
                           )}
 
                           {/* 5. BRANDS DROPDOWN */}
-                          {key === 'brands' && (
+                          {hasDropdown === 'brands' && (
                             <div>
                               <div className="p-2.5">
                                 <p className="px-2.5 py-1.5 text-[11px] font-semibold uppercase tracking-[0.12em] text-[#737373]">
@@ -436,42 +444,24 @@ export function Navbar() {
                                 <ul className="mt-1 space-y-0.5">
                                   {(navData?.brands ?? []).map((brand) => (
                                     <li key={brand.id}>
-                                      <Link
-                                        to={`/brand/${brand.slug}`}
-                                        onClick={closeImmediately}
-                                        className="flex items-center justify-between rounded-lg px-2.5 py-2 transition-colors hover:bg-[#F8F8F8]"
-                                      >
+                                      <Link to={`/brand/${brand.slug}`} onClick={closeImmediately} className="flex items-center justify-between rounded-lg px-2.5 py-2 transition-colors hover:bg-[#F8F8F8]">
                                         <div className="flex items-center gap-2.5">
                                           <div className="flex h-7 w-9 shrink-0 items-center justify-center rounded-md border border-[#EAEAEA] bg-[#F8F8F8] p-1">
-                                            <SafeImage
-                                              src={brand.logo_url ?? undefined}
-                                              alt={brand.name}
-                                              fallbackLabel={brand.name}
-                                              fallbackVariant="crest"
-                                              className="h-full w-full object-contain"
-                                            />
+                                            <SafeImage src={brand.logo_url ?? undefined} alt={brand.name} fallbackLabel={brand.name} fallbackVariant="crest" className="h-full w-full object-contain" />
                                           </div>
                                           <div>
                                             <p className="text-xs font-medium text-[#171717]">{brand.name}</p>
-                                            {brand.country && (
-                                              <p className="text-[11px] text-[#737373]">{brand.country}</p>
-                                            )}
+                                            {brand.country && <p className="text-[11px] text-[#737373]">{brand.country}</p>}
                                           </div>
                                         </div>
-                                        <span className="text-[11px] text-[#A3A3A3]">
-                                          {brand.product_count} {brand.product_count === 1 ? 'item' : 'items'}
-                                        </span>
+                                        <span className="text-[11px] text-[#A3A3A3]">{brand.product_count} {brand.product_count === 1 ? 'item' : 'items'}</span>
                                       </Link>
                                     </li>
                                   ))}
                                 </ul>
                               </div>
                               <div className="border-t border-[#EAEAEA] bg-[#F8F8F8] px-5 py-2.5">
-                                <Link
-                                  to="/brands"
-                                  onClick={closeImmediately}
-                                  className="inline-flex items-center gap-1.5 text-xs font-medium text-[#171717] hover:underline"
-                                >
+                                <Link to="/brands" onClick={closeImmediately} className="inline-flex items-center gap-1.5 text-xs font-medium text-[#171717] hover:underline">
                                   All brands
                                   <ArrowRight className="h-3.5 w-3.5" />
                                 </Link>
@@ -488,55 +478,77 @@ export function Navbar() {
           </div>
 
           <div className="flex items-center gap-2">
-            {/* Desktop Search Modal Trigger */}
-            <button
-              type="button"
-              onClick={() => setSearchOpen(true)}
-              aria-label="Search catalog"
-              className="hidden h-9 w-52 items-center justify-between gap-3 rounded-lg border border-[#EAEAEA] bg-[#F8F8F8] px-3 text-xs text-[#737373] transition-colors hover:border-[#D4D4D4] hover:bg-white hover:text-[#171717] lg:flex xl:w-60"
-            >
-              <span className="flex items-center gap-2">
-                <Search className="h-3.5 w-3.5" />
-                <span>Search catalog...</span>
-              </span>
-              <kbd className="rounded border border-[#E2E2E2] bg-white px-1.5 py-0.5 font-sans text-[10px] font-medium text-[#737373]">
-                ⌘K
-              </kbd>
-            </button>
+            {navbar.show_contact_button && features.contact_page_enabled !== false && (
+              <Link
+                to="/contact"
+                className="hidden rounded-lg px-3.5 py-2 text-xs font-medium transition-colors sm:inline-flex"
+                style={{
+                  backgroundColor: theme.button_bg_color || '#171717',
+                  color: theme.button_text_color || '#FFFFFF',
+                  borderRadius: theme.button_radius || '8px',
+                }}
+              >
+                Contact
+              </Link>
+            )}
 
-            {/* Tablet & Mobile Search Modal Trigger */}
-            <button
-              type="button"
-              onClick={() => setSearchOpen(true)}
-              aria-label="Open search"
-              className="flex h-9 w-9 items-center justify-center rounded-lg text-[#525252] transition-colors hover:bg-[#F8F8F8] hover:text-[#171717] lg:hidden"
-            >
-              <Search className="h-[18px] w-[18px]" />
-            </button>
+            {showSearch && (
+              <>
+                <button
+                  type="button"
+                  onClick={() => setSearchOpen(true)}
+                  aria-label="Search catalog"
+                  className="hidden h-9 w-52 items-center justify-between gap-3 rounded-lg border border-[#EAEAEA] bg-[#F8F8F8] px-3 text-xs text-[#737373] transition-colors hover:border-[#D4D4D4] hover:bg-white hover:text-[#171717] lg:flex xl:w-60"
+                >
+                  <span className="flex items-center gap-2 truncate">
+                    <Search className="h-3.5 w-3.5 shrink-0" />
+                    <span className="truncate">{navbar.search_placeholder || 'Search catalog...'}</span>
+                  </span>
+                  <kbd className="rounded border border-[#E2E2E2] bg-white px-1.5 py-0.5 font-sans text-[10px] font-medium text-[#737373]">
+                    ⌘K
+                  </kbd>
+                </button>
 
-            <button
-              type="button"
-              onClick={() => setMobileOpen(true)}
-              aria-label="Open menu"
-              className="flex h-9 w-9 items-center justify-center rounded-lg text-[#171717] transition-colors hover:bg-[#F8F8F8] md:hidden"
-            >
-              <Menu className="h-5 w-5" />
-            </button>
+                <button
+                  type="button"
+                  onClick={() => setSearchOpen(true)}
+                  aria-label="Open search"
+                  className="flex h-9 w-9 items-center justify-center rounded-lg text-[#525252] transition-colors hover:bg-[#F8F8F8] hover:text-[#171717] lg:hidden"
+                >
+                  <Search className="h-[18px] w-[18px]" />
+                </button>
+              </>
+            )}
+
+            {navbar.show_mobile_menu !== false && (
+              <button
+                type="button"
+                onClick={() => setMobileOpen(true)}
+                aria-label="Open menu"
+                className="flex h-9 w-9 items-center justify-center rounded-lg text-[#171717] transition-colors hover:bg-[#F8F8F8] md:hidden"
+              >
+                <Menu className="h-5 w-5" />
+              </button>
+            )}
           </div>
         </div>
       </header>
 
-      <SearchModal open={searchOpen} onClose={() => setSearchOpen(false)} />
+      {showSearch && <SearchModal open={searchOpen} onClose={() => setSearchOpen(false)} />}
 
-      <MobileNavigation
-        open={mobileOpen}
-        onClose={() => setMobileOpen(false)}
-        onOpenSearch={() => {
-          setMobileOpen(false);
-          setSearchOpen(true);
-        }}
-        navData={navData}
-      />
+      {navbar.show_mobile_menu !== false && (
+        <MobileNavigation
+          open={mobileOpen}
+          onClose={() => setMobileOpen(false)}
+          onOpenSearch={() => {
+            setMobileOpen(false);
+            if (showSearch) setSearchOpen(true);
+          }}
+          navData={navData}
+          items={visibleItems}
+          showSearch={showSearch}
+        />
+      )}
     </>
   );
 }

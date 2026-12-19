@@ -13,52 +13,49 @@ import {
   Store,
 } from 'lucide-react';
 import { useSeo } from '../hooks/useSeo';
-import { useSiteSettings } from '../contexts/SettingsContext';
+import { useCms } from '../contexts/SettingsContext';
 import { formatWhatsAppDisplay, isValidExternalUrl } from '../utils/format';
 
-const QUICK_INQUIRY_TOPICS = [
-  {
-    label: 'Check Jersey Stock',
-    message: 'Halo tim KOLEKT (1sLabs), saya ingin menanyakan ketersediaan stok jersey.',
-  },
-  {
-    label: 'Sizing & Fit Help',
-    message: 'Halo tim KOLEKT (1sLabs), saya ingin konsultasi ukuran (size chart) jersey sebelum memesan.',
-  },
-  {
-    label: 'Visit Offline Store',
-    message: 'Halo tim KOLEKT (1sLabs), saya ingin membuat janji kunjungan ke offline store di Bandung.',
-  },
-  {
-    label: 'Brand Partnership',
-    message: 'Halo tim 1sLabs, saya tertarik untuk kolaborasi atau menampilkan katalog produk di KOLEKT.',
-  },
-];
-
 export function ContactPage() {
+  const { contact, settings, features, pages } = useCms();
+  const pageMeta = pages.contact;
+
   useSeo({
-    title: 'Contact & Store',
+    title: pageMeta?.seo_title || 'Contact & Store',
     description:
+      pageMeta?.seo_description ||
       'Get in touch with KOLEKT and 1sLabs via WhatsApp, email, or visit our Bandung offline store.',
   });
 
-  const settings = useSiteSettings();
   const [copiedEmail, setCopiedEmail] = useState(false);
 
-  const whatsappRaw = (settings.contact_whatsapp || '6285156296580').trim();
+  const whatsappRaw = (contact.whatsapp_number || settings.contact_whatsapp || '6285156296580').trim();
   const whatsappDigits = whatsappRaw.replace(/[^\d]/g, '');
-  const hasWhatsapp = whatsappDigits.length >= 8;
+  const hasWhatsapp =
+    contact.whatsapp_enabled !== false && features.whatsapp_button_enabled !== false && whatsappDigits.length >= 8;
+  const waGreeting = contact.whatsapp_default_message || 'Halo tim KOLEKT (1sLabs), saya ingin bertanya mengenai katalog jersey.';
 
-  const email = settings.contact_email || 'info@1slabs.my.id';
-  const storeName = settings.store_name || 'KOLEKT Studio — 1sLabs';
-  const storeAddress = settings.store_address || settings.contact_location || 'Bandung, Jawa Barat, Indonesia';
-  const storeHours = settings.store_hours || 'Mon – Sat, 10:00 – 20:00 WIB';
+  const email = (contact.email || settings.contact_email || '').trim();
+  const hasEmail = contact.email_enabled !== false && Boolean(email);
+  const hasInstagram =
+    contact.instagram_enabled !== false &&
+    features.social_links_enabled !== false &&
+    isValidExternalUrl(contact.instagram_url || settings.contact_instagram);
+  const hasWebsite =
+    contact.website_enabled !== false && isValidExternalUrl(contact.website_url || settings.contact_website);
+
+  const storeEnabled = contact.store_enabled !== false;
+  const storeName = contact.store_name || settings.store_name || 'KOLEKT Studio — 1sLabs';
+  const storeAddress = contact.store_address || settings.store_address || settings.contact_location || 'Bandung, Jawa Barat, Indonesia';
+  const storeHours = contact.store_hours || settings.store_hours || 'Mon – Sat, 10:00 – 20:00 WIB';
   const storeNote =
+    contact.store_appointment_note ||
     settings.store_appointment_note ||
     'Coordinate via WhatsApp before visiting so our team can prepare the jerseys you want to inspect.';
-  const mapQuery = settings.store_map_query || 'Bandung, West Java, Indonesia';
+  const mapQuery = contact.store_map_query || settings.store_map_query || 'Bandung, West Java, Indonesia';
   const mapsExternalUrl = `https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(mapQuery)}`;
   const mapsEmbedUrl = `https://maps.google.com/maps?q=${encodeURIComponent(mapQuery)}&t=&z=13&ie=UTF8&iwloc=&output=embed`;
+  const quickTopics = contact.quick_topics || [];
 
   const copyEmail = async () => {
     try {
@@ -78,12 +75,12 @@ export function ContactPage() {
           Contact &amp; Store
         </span>
         <h1 className="mt-3.5 text-3xl font-bold tracking-tight text-[#171717] sm:text-4xl">
-          Get in touch with KOLEKT.
+          {pageMeta?.title || 'Get in touch with KOLEKT.'}
         </h1>
         <p className="mt-3.5 text-sm leading-relaxed text-[#525252] sm:text-base">
-          Need sizing advice, want to order a specific jersey, or planning to visit our Bandung
-          studio? Reach the <span className="font-medium text-[#171717]">1sLabs</span> team directly
-          through any channel below.
+          {contact.description ||
+            pageMeta?.description ||
+            'Need sizing advice, want to order a specific jersey, or planning to visit our Bandung studio? Reach the 1sLabs team directly through any channel below.'}
         </p>
       </div>
 
@@ -91,7 +88,7 @@ export function ContactPage() {
       <section className="mt-10 grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-4">
         {hasWhatsapp && (
           <a
-            href={`https://wa.me/${whatsappDigits}?text=${encodeURIComponent('Halo tim KOLEKT (1sLabs), saya ingin bertanya mengenai katalog jersey.')}`}
+            href={`https://wa.me/${whatsappDigits}?text=${encodeURIComponent(waGreeting)}`}
             target="_blank"
             rel="noopener noreferrer"
             className="group flex flex-col justify-between rounded-2xl border border-[#171717] bg-[#171717] p-6 text-white transition-colors hover:bg-[#262626]"
@@ -112,6 +109,7 @@ export function ContactPage() {
           </a>
         )}
 
+        {hasEmail && (
         <div className="flex flex-col justify-between rounded-2xl border border-[#EAEAEA] bg-white p-6 transition-colors hover:border-[#D4D4D4] hover:bg-[#F8F8F8]">
           <div className="flex items-center justify-between">
             <div className="flex h-10 w-10 items-center justify-center rounded-xl border border-[#EAEAEA] bg-[#F8F8F8] text-[#171717]">
@@ -140,10 +138,11 @@ export function ContactPage() {
             </a>
           </div>
         </div>
+        )}
 
-        {isValidExternalUrl(settings.contact_instagram) && (
+        {hasInstagram && (
           <a
-            href={settings.contact_instagram}
+            href={contact.instagram_url || settings.contact_instagram}
             target="_blank"
             rel="noopener noreferrer"
             className="group flex flex-col justify-between rounded-2xl border border-[#EAEAEA] bg-white p-6 transition-colors hover:border-[#D4D4D4] hover:bg-[#F8F8F8]"
@@ -159,14 +158,14 @@ export function ContactPage() {
                 Updates &amp; Lookbooks
               </p>
               <h2 className="mt-1 text-base font-semibold text-[#171717]">Instagram</h2>
-              <p className="mt-1 text-xs text-[#525252]">@1slabs.id</p>
+              <p className="mt-1 text-xs text-[#525252]">{contact.instagram_label || '@1slabs.id'}</p>
             </div>
           </a>
         )}
 
-        {isValidExternalUrl(settings.contact_website) && (
+        {hasWebsite && (
           <a
-            href={settings.contact_website}
+            href={contact.website_url || settings.contact_website}
             target="_blank"
             rel="noopener noreferrer"
             className="group flex flex-col justify-between rounded-2xl border border-[#EAEAEA] bg-white p-6 transition-colors hover:border-[#D4D4D4] hover:bg-[#F8F8F8]"
@@ -182,21 +181,21 @@ export function ContactPage() {
                 Developer &amp; Platform
               </p>
               <h2 className="mt-1 text-base font-semibold text-[#171717]">1sLabs Website</h2>
-              <p className="mt-1 text-xs text-[#525252]">1slabs.my.id</p>
+              <p className="mt-1 text-xs text-[#525252]">{contact.website_label || '1slabs.my.id'}</p>
             </div>
           </a>
         )}
       </section>
 
       {/* Quick WhatsApp Topic Prompts */}
-      {hasWhatsapp && (
+      {hasWhatsapp && quickTopics.length > 0 && (
         <section className="mt-6 rounded-2xl border border-[#EAEAEA] bg-[#F8F8F8] px-5 py-4 sm:px-6">
           <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
             <span className="text-xs font-medium text-[#525252]">
               Quick WhatsApp templates:
             </span>
             <div className="flex flex-wrap gap-2">
-              {QUICK_INQUIRY_TOPICS.map((topic) => (
+              {quickTopics.map((topic) => (
                 <a
                   key={topic.label}
                   href={`https://wa.me/${whatsappDigits}?text=${encodeURIComponent(topic.message)}`}
@@ -214,6 +213,7 @@ export function ContactPage() {
       )}
 
       {/* Offline Store & Visual Map Section */}
+      {storeEnabled && (
       <section className="mt-14 overflow-hidden rounded-2xl border border-[#EAEAEA] bg-white">
         <div className="grid grid-cols-1 lg:grid-cols-12">
           {/* Left: Offline Store Details */}
@@ -323,6 +323,7 @@ export function ContactPage() {
           </div>
         </div>
       </section>
+      )}
     </div>
   );
 }

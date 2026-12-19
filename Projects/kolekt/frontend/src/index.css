@@ -1,5 +1,30 @@
 @import "tailwindcss";
 
+:root {
+  --kolekt-primary: #171717;
+  --kolekt-secondary: #525252;
+  --kolekt-accent: #18181B;
+  --kolekt-bg: #FFFFFF;
+  --kolekt-section-bg: #F8F8F8;
+  --kolekt-card-bg: #FFFFFF;
+  --kolekt-text: #171717;
+  --kolekt-text-muted: #737373;
+  --kolekt-border: #EAEAEA;
+  --kolekt-navbar-bg: #FFFFFF;
+  --kolekt-footer-bg: #F8F8F8;
+  --kolekt-footer-text: #737373;
+  --kolekt-btn-bg: #171717;
+  --kolekt-btn-text: #FFFFFF;
+  --kolekt-link: #171717;
+  --kolekt-font-sans: "Inter", -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+  --kolekt-font-heading: "Inter", -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+  --kolekt-max-width: 1280px;
+  --kolekt-card-radius: 12px;
+  --kolekt-button-radius: 8px;
+  --kolekt-image-radius: 12px;
+  --kolekt-navbar-height: 64px;
+}
+
 @theme {
   --font-sans: "Inter", -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
   --color-bg-primary: #FFFFFF;
@@ -12,9 +37,9 @@
 
 @layer base {
   html {
-    font-family: var(--font-sans);
-    color: #171717;
-    background-color: #FFFFFF;
+    font-family: var(--kolekt-font-sans);
+    color: var(--kolekt-text);
+    background-color: var(--kolekt-bg);
     scroll-behavior: smooth;
     overflow-x: clip;
   }
@@ -51,4 +76,3 @@
 ::-webkit-scrollbar-thumb:hover {
   background: #A3A3A3;
 }
-

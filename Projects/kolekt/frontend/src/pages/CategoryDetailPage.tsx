@@ -2,6 +2,7 @@ import { useCallback, useEffect, useState } from 'react';
 import { Link, useParams, useSearchParams } from 'react-router-dom';
 import { ChevronRight } from 'lucide-react';
 import { catalogApi } from '../services/api';
+import { useCms } from '../contexts/SettingsContext';
 import { useSeo } from '../hooks/useSeo';
 import { ProductGrid } from '../components/ProductGrid';
 import { ProductFilters, type ActiveFilterState } from '../components/ProductFilters';
@@ -14,12 +15,13 @@ import type { CatalogFacets, Category, PaginationMeta, ProductSummary } from '..
 export function CategoryDetailPage() {
   const { slug = '' } = useParams();
   const [searchParams, setSearchParams] = useSearchParams();
+  const { catalogSettings, features } = useCms();
 
   const [category, setCategory] = useState<Category | null>(null);
   const [products, setProducts] = useState<ProductSummary[]>([]);
   const [pagination, setPagination] = useState<PaginationMeta>({
     page: 1,
-    limit: 12,
+    limit: catalogSettings.products_per_page || 12,
     total: 0,
     total_pages: 0,
   });
@@ -29,8 +31,8 @@ export function CategoryDetailPage() {
   const [error, setError] = useState<string | null>(null);
 
   useSeo({
-    title: category ? category.name : 'Category',
-    description: category?.description || 'Browse category items on KOLEKT.',
+    title: category ? (category.seo_title || category.name) : 'Category',
+    description: category?.seo_description || category?.description || 'Browse category items on KOLEKT.',
   });
 
   const filters: ActiveFilterState = {
@@ -128,6 +130,7 @@ export function CategoryDetailPage() {
 
   return (
     <div className="mx-auto max-w-[1280px] px-4 py-8 sm:px-6 sm:py-10 lg:px-8">
+      {features.breadcrumbs_enabled !== false && catalogSettings.show_breadcrumbs !== false && (
       <nav aria-label="Breadcrumb" className="mb-6 flex items-center gap-1.5 text-xs text-[#737373]">
         <Link to="/" className="hover:text-[#171717]">
           Home
@@ -139,6 +142,7 @@ export function CategoryDetailPage() {
         <ChevronRight className="h-3.5 w-3.5" />
         <span className="font-medium text-[#171717]">{category.name}</span>
       </nav>
+      )}
 
       <div className="mb-8 flex flex-col justify-between gap-6 lg:flex-row lg:items-end">
         <div>

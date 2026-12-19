@@ -1,139 +1,146 @@
 import { Link } from 'react-router-dom';
-import { useSiteSettings } from '../contexts/SettingsContext';
+import { useCms } from '../contexts/SettingsContext';
 import { isValidExternalUrl } from '../utils/format';
 
 export function Footer() {
-  const settings = useSiteSettings();
+  const { footer, identity, contact, features, theme } = useCms();
+  if (footer.enabled === false) return null;
+
   const year = new Date().getFullYear();
+  const bg = footer.bg_color || theme.footer_bg_color || '#F8F8F8';
+  const textCol = footer.text_color || theme.footer_text_color || '#737373';
+
+  const activeColumns = (footer.columns || []).filter((c) => c.enabled !== false);
+  const socialLinks: { label: string; url: string }[] = [];
+  if (features.social_links_enabled !== false && footer.show_social_links !== false) {
+    if (contact.instagram_enabled && isValidExternalUrl(contact.instagram_url)) {
+      socialLinks.push({ label: 'Instagram', url: contact.instagram_url });
+    }
+    if (contact.tiktok_enabled && isValidExternalUrl(contact.tiktok_url)) {
+      socialLinks.push({ label: 'TikTok', url: contact.tiktok_url });
+    }
+    if (contact.facebook_enabled && isValidExternalUrl(contact.facebook_url)) {
+      socialLinks.push({ label: 'Facebook', url: contact.facebook_url });
+    }
+    if (contact.youtube_enabled && isValidExternalUrl(contact.youtube_url)) {
+      socialLinks.push({ label: 'YouTube', url: contact.youtube_url });
+    }
+    if (contact.linkedin_enabled && isValidExternalUrl(contact.linkedin_url)) {
+      socialLinks.push({ label: 'LinkedIn', url: contact.linkedin_url });
+    }
+    if (contact.pinterest_enabled && isValidExternalUrl(contact.pinterest_url)) {
+      socialLinks.push({ label: 'Pinterest', url: contact.pinterest_url });
+    }
+  }
 
   return (
-    <footer className="border-t border-[#EAEAEA] bg-[#F8F8F8]">
-      <div className="mx-auto max-w-[1280px] px-4 py-14 sm:px-6 lg:px-8">
+    <footer
+      className="border-t"
+      style={{
+        backgroundColor: bg,
+        borderColor: theme.border_color || '#EAEAEA',
+        color: textCol,
+      }}
+    >
+      <div
+        className="mx-auto px-4 py-14 sm:px-6 lg:px-8"
+        style={{ maxWidth: theme.max_width || '1280px' }}
+      >
         <div className="grid grid-cols-1 gap-10 md:grid-cols-12">
           <div className="md:col-span-4">
-            <Link to="/" className="inline-flex items-center">
-              <img src="/images/logo-kolekt.png" alt="KOLEKT" className="h-5 w-auto object-contain" />
-            </Link>
-            <p className="mt-4 max-w-xs text-sm leading-relaxed text-[#737373]">
-              {settings.platform_tagline || 'A better way to showcase your products.'} A minimalist digital
-              product catalog crafted for clean discovery.
-            </p>
+            {footer.show_logo !== false && (
+              <Link to="/" className="inline-flex items-center">
+                <img
+                  src={identity.logo_main || '/images/logo-kolekt.png'}
+                  alt={identity.site_name || 'KOLEKT'}
+                  className="h-5 w-auto object-contain"
+                />
+              </Link>
+            )}
+            {footer.description && (
+              <p className="mt-4 max-w-xs text-sm leading-relaxed" style={{ color: textCol }}>
+                {footer.description}
+              </p>
+            )}
           </div>
 
           <div className="grid grid-cols-2 gap-8 sm:grid-cols-3 md:col-span-8">
-            <div>
-              <h3 className="text-xs font-semibold uppercase tracking-wider text-[#171717]">Explore</h3>
-              <ul className="mt-4 space-y-2.5 text-sm text-[#737373]">
-                <li>
-                  <Link to="/products" className="transition-colors hover:text-[#171717]">
-                    All Products
-                  </Link>
-                </li>
-                <li>
-                  <Link to="/clubs" className="transition-colors hover:text-[#171717]">
-                    Clubs &amp; National Teams
-                  </Link>
-                </li>
-                <li>
-                  <Link to="/collections" className="transition-colors hover:text-[#171717]">
-                    Collections
-                  </Link>
-                </li>
-                <li>
-                  <Link to="/brands" className="transition-colors hover:text-[#171717]">
-                    Brands
-                  </Link>
-                </li>
-              </ul>
-            </div>
+            {activeColumns.map((col, idx) => {
+              const isLast = idx === activeColumns.length - 1;
+              return (
+                <div key={col.id}>
+                  <h3 className="text-xs font-semibold uppercase tracking-wider" style={{ color: theme.text_primary_color || '#171717' }}>
+                    {col.title}
+                  </h3>
+                  <ul className="mt-4 space-y-2.5 text-sm" style={{ color: textCol }}>
+                    {col.links.map((lnk, lIdx) => (
+                      <li key={lIdx}>
+                        {lnk.is_external || lnk.url.startsWith('http') ? (
+                          <a
+                            href={lnk.url}
+                            target="_blank"
+                            rel="noopener noreferrer"
+                            className="transition-opacity hover:opacity-80"
+                          >
+                            {lnk.label}
+                          </a>
+                        ) : (
+                          <Link to={lnk.url} className="transition-opacity hover:opacity-80">
+                            {lnk.label}
+                          </Link>
+                        )}
+                      </li>
+                    ))}
 
-            <div>
-              <h3 className="text-xs font-semibold uppercase tracking-wider text-[#171717]">Categories</h3>
-              <ul className="mt-4 space-y-2.5 text-sm text-[#737373]">
-                <li>
-                  <Link to="/category/football-jerseys" className="transition-colors hover:text-[#171717]">
-                    Football Jerseys
-                  </Link>
-                </li>
-                <li>
-                  <Link to="/category/national-team-kits" className="transition-colors hover:text-[#171717]">
-                    National Team Kits
-                  </Link>
-                </li>
-                <li>
-                  <Link to="/category/retro-classics" className="transition-colors hover:text-[#171717]">
-                    Retro &amp; Classics
-                  </Link>
-                </li>
-                <li>
-                  <Link to="/category/training-lifestyle" className="transition-colors hover:text-[#171717]">
-                    Training &amp; Lifestyle
-                  </Link>
-                </li>
-                <li>
-                  <Link to="/categories" className="transition-colors hover:text-[#171717]">
-                    View All Categories
-                  </Link>
-                </li>
-              </ul>
-            </div>
+                    {isLast && footer.show_contact_info !== false && contact.email_enabled !== false && contact.email && (
+                      <li>
+                        <a href={`mailto:${contact.email}`} className="transition-opacity hover:opacity-80">
+                          {contact.email}
+                        </a>
+                      </li>
+                    )}
 
-            <div>
-              <h3 className="text-xs font-semibold uppercase tracking-wider text-[#171717]">Platform</h3>
-              <ul className="mt-4 space-y-2.5 text-sm text-[#737373]">
-                <li>
-                  <Link to="/about" className="transition-colors hover:text-[#171717]">
-                    About KOLEKT
-                  </Link>
-                </li>
-                <li>
-                  <Link to="/contact" className="transition-colors hover:text-[#171717]">
-                    Contact
-                  </Link>
-                </li>
-                {settings.contact_email && (
-                  <li>
-                    <a
-                      href={`mailto:${settings.contact_email}`}
-                      className="transition-colors hover:text-[#171717]"
-                    >
-                      {settings.contact_email}
-                    </a>
-                  </li>
-                )}
-                {isValidExternalUrl(settings.contact_instagram) && (
-                  <li>
-                    <a
-                      href={settings.contact_instagram}
-                      target="_blank"
-                      rel="noopener noreferrer"
-                      className="transition-colors hover:text-[#171717]"
-                    >
-                      Instagram
-                    </a>
-                  </li>
-                )}
-              </ul>
-            </div>
+                    {isLast &&
+                      socialLinks.map((soc) => (
+                        <li key={soc.label}>
+                          <a
+                            href={soc.url}
+                            target="_blank"
+                            rel="noopener noreferrer"
+                            className="transition-opacity hover:opacity-80"
+                          >
+                            {soc.label}
+                          </a>
+                        </li>
+                      ))}
+                  </ul>
+                </div>
+              );
+            })}
           </div>
         </div>
 
-        <div className="mt-12 flex flex-col items-start justify-between gap-3 border-t border-[#EAEAEA] pt-6 text-xs text-[#737373] sm:flex-row sm:items-center">
-          <p>&copy; {year} KOLEKT. All rights reserved.</p>
-          <p>
-            Powered by{' '}
-            <a
-              href={settings.contact_website || 'https://1slabs.my.id'}
-              target="_blank"
-              rel="noopener noreferrer"
-              className="font-medium text-[#171717] transition-opacity hover:opacity-75"
-            >
-              {settings.platform_developer || '1sLabs'}
-            </a>
-          </p>
+        <div
+          className="mt-12 flex flex-col items-start justify-between gap-3 border-t pt-6 text-xs sm:flex-row sm:items-center"
+          style={{ borderColor: theme.border_color || '#EAEAEA', color: textCol }}
+        >
+          <p>&copy; {year} {footer.copyright_text || identity.copyright_text || 'KOLEKT. All rights reserved.'}</p>
+          {(footer.powered_by_text || identity.powered_by_text) && (
+            <p>
+              Powered by{' '}
+              <a
+                href={footer.powered_by_url || identity.powered_by_url || 'https://1slabs.my.id'}
+                target="_blank"
+                rel="noopener noreferrer"
+                className="font-medium transition-opacity hover:opacity-75"
+                style={{ color: theme.text_primary_color || '#171717' }}
+              >
+                {footer.powered_by_text || identity.powered_by_text || '1sLabs'}
+              </a>
+            </p>
+          )}
         </div>
       </div>
     </footer>
   );
 }
-

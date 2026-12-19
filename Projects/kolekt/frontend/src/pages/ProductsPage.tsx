@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useState } from 'react';
 import { useSearchParams } from 'react-router-dom';
 import { catalogApi } from '../services/api';
+import { useCms } from '../contexts/SettingsContext';
 import { useSeo } from '../hooks/useSeo';
 import { ProductGrid } from '../components/ProductGrid';
 import { ProductFilters, type ActiveFilterState } from '../components/ProductFilters';
@@ -11,22 +12,30 @@ import { ErrorState } from '../components/EmptyState';
 import type { CatalogFacets, PaginationMeta, ProductSummary } from '../types/catalog';
 
 export function ProductsPage() {
+  const { catalogSettings, features, pages } = useCms();
+  const pageMeta = pages.products;
+
   useSeo({
-    title: 'All Products',
-    description: 'Browse all published football jerseys and catalog items on KOLEKT with filtering and sorting.',
+    title: pageMeta?.seo_title || pageMeta?.title || 'All Products',
+    description:
+      pageMeta?.seo_description ||
+      'Browse all published football jerseys and catalog items on KOLEKT with filtering and sorting.',
   });
 
   const [searchParams, setSearchParams] = useSearchParams();
   const [products, setProducts] = useState<ProductSummary[]>([]);
   const [pagination, setPagination] = useState<PaginationMeta>({
     page: 1,
-    limit: 12,
+    limit: catalogSettings.products_per_page || 12,
     total: 0,
     total_pages: 0,
   });
   const [facets, setFacets] = useState<CatalogFacets | undefined>();
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
+
+  const perPage = catalogSettings.products_per_page || 12;
+  const defaultSort = catalogSettings.default_sort || 'newest';
 
   const filters: ActiveFilterState = {
     q: searchParams.get('q') || '',
@@ -38,7 +47,7 @@ export function ProductsPage() {
     type: searchParams.get('type') || '',
     min_price: searchParams.get('min_price') || '',
     max_price: searchParams.get('max_price') || '',
-    sort: searchParams.get('sort') || 'newest',
+    sort: searchParams.get('sort') || defaultSort,
   };
   const page = Math.max(1, Number(searchParams.get('page') || 1));
 
@@ -67,7 +76,7 @@ export function ProductsPage() {
     setLoading(true);
     setError(null);
     catalogApi
-      .getProducts({ ...filters, page, limit: 12 }, controller.signal)
+      .getProducts({ ...filters, page, limit: perPage }, controller.signal)
       .then((res) => {
         setProducts(res.products);
         setPagination(res.pagination);
@@ -79,33 +88,39 @@ export function ProductsPage() {
       .finally(() => setLoading(false));
     return () => controller.abort();
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [searchParams.toString()]);
+  }, [searchParams.toString(), perPage, defaultSort]);
 
   useEffect(() => {
     const cancel = load();
     return cancel;
   }, [load]);
 
+  const showSearch = features.search_enabled !== false && catalogSettings.show_search !== false;
+
   return (
     <div className="mx-auto max-w-[1280px] px-4 py-10 sm:px-6 sm:py-12 lg:px-8">
       <div className="mb-8 flex flex-col justify-between gap-6 lg:flex-row lg:items-end">
         <div>
-          <p className="text-[11px] font-medium uppercase tracking-[0.14em] text-[#737373]">Catalog</p>
+          <p className="text-[11px] font-medium uppercase tracking-[0.14em] text-[#737373]">
+            {(pageMeta?.layout_settings?.eyebrow as string) || 'Catalog'}
+          </p>
           <h1 className="mt-1.5 text-2xl font-bold tracking-tight text-[#171717] sm:text-3xl">
-            All Products
+            {pageMeta?.title || 'All Products'}
           </h1>
           <p className="mt-2 max-w-2xl text-sm text-[#737373]">
-            Explore all published products across football clubs, national teams, categories, and
-            sportswear manufacturers.
+            {pageMeta?.description ||
+              'Explore all published products across football clubs, national teams, categories, and sportswear manufacturers.'}
           </p>
         </div>
 
-        <CatalogSearchInput
-          value={filters.q || ''}
-          onChange={(q) => updateParams({ q })}
-          placeholder="Search jersey, club, or season..."
-          ariaLabel="Search jerseys, clubs, or seasons"
-        />
+        {showSearch && (
+          <CatalogSearchInput
+            value={filters.q || ''}
+            onChange={(q) => updateParams({ q })}
+            placeholder={(pageMeta?.layout_settings?.search_placeholder as string) || 'Search jersey, club, or season...'}
+            ariaLabel="Search jerseys, clubs, or seasons"
+          />
+        )}
       </div>
 
       <ProductFilters
