@@ -1,0 +1,171 @@
+import type {
+  Brand,
+  CatalogFacets,
+  Category,
+  Club,
+  Collection,
+  HomePayload,
+  PaginationMeta,
+  ProductDetail,
+  ProductSummary,
+  SiteSettings,
+} from '../types/catalog';
+
+const API_BASE = '/api';
+
+async function fetchJson<T>(path: string, signal?: AbortSignal): Promise<T> {
+  const res = await fetch(`${API_BASE}${path}`, {
+    headers: { Accept: 'application/json' },
+    signal,
+  });
+  const data = await res.json().catch(() => ({ ok: false, error: 'Invalid server response' }));
+  if (!res.ok || data.ok === false) {
+    const err = new Error(data.error || `Request failed (${res.status})`) as Error & { status?: number };
+    err.status = res.status;
+    throw err;
+  }
+  return data as T;
+}
+
+function buildQuery(params: Record<string, string | number | undefined | null>): string {
+  const qs = new URLSearchParams();
+  Object.entries(params).forEach(([key, val]) => {
+    if (val !== undefined && val !== null && String(val).trim() !== '') {
+      qs.set(key, String(val).trim());
+    }
+  });
+  const str = qs.toString();
+  return str ? `?${str}` : '';
+}
+
+export const catalogApi = {
+  getHome(signal?: AbortSignal) {
+    return fetchJson<HomePayload>('/home', signal);
+  },
+
+  getSettings(signal?: AbortSignal) {
+    return fetchJson<{ ok: boolean; settings: SiteSettings }>('/settings', signal);
+  },
+
+  getProducts(
+    params: {
+      q?: string;
+      category?: string;
+      brand?: string;
+      club?: string;
+      entity_type?: string;
+      season?: string;
+      type?: string;
+      min_price?: string;
+      max_price?: string;
+      sort?: string;
+      page?: number;
+      limit?: number;
+      ids?: string;
+    } = {},
+    signal?: AbortSignal
+  ) {
+    return fetchJson<{
+      ok: boolean;
+      products: ProductSummary[];
+      pagination: PaginationMeta;
+      facets: CatalogFacets;
+    }>(`/products${buildQuery(params)}`, signal);
+  },
+
+  getProduct(slug: string, signal?: AbortSignal) {
+    return fetchJson<{
+      ok: boolean;
+      product: ProductDetail;
+      related_products: ProductSummary[];
+      default_whatsapp: string;
+    }>(`/products/${encodeURIComponent(slug)}`, signal);
+  },
+
+  getCategories(signal?: AbortSignal) {
+    return fetchJson<{ ok: boolean; categories: Category[] }>('/categories', signal);
+  },
+
+  getCategory(
+    slug: string,
+    params: { brand?: string; club?: string; season?: string; type?: string; sort?: string; page?: number } = {},
+    signal?: AbortSignal
+  ) {
+    return fetchJson<{
+      ok: boolean;
+      category: Category;
+      products: ProductSummary[];
+      pagination: PaginationMeta;
+      facets: CatalogFacets;
+    }>(`/categories/${encodeURIComponent(slug)}${buildQuery(params)}`, signal);
+  },
+
+  getBrands(signal?: AbortSignal) {
+    return fetchJson<{ ok: boolean; brands: Brand[] }>('/brands', signal);
+  },
+
+  getBrand(
+    slug: string,
+    params: { category?: string; club?: string; season?: string; type?: string; sort?: string; page?: number } = {},
+    signal?: AbortSignal
+  ) {
+    return fetchJson<{
+      ok: boolean;
+      brand: Brand;
+      products: ProductSummary[];
+      pagination: PaginationMeta;
+      facets: CatalogFacets;
+    }>(`/brands/${encodeURIComponent(slug)}${buildQuery(params)}`, signal);
+  },
+
+  getClubs(params: { type?: 'club' | 'national_team'; league?: string; q?: string } = {}, signal?: AbortSignal) {
+    return fetchJson<{ ok: boolean; clubs: Club[] }>(`/clubs${buildQuery(params)}`, signal);
+  },
+
+  getClub(
+    slug: string,
+    params: { season?: string; type?: string; brand?: string; sort?: string; page?: number } = {},
+    signal?: AbortSignal
+  ) {
+    return fetchJson<{
+      ok: boolean;
+      club: Club;
+      products: ProductSummary[];
+      pagination: PaginationMeta;
+      facets: { seasons: string[]; product_types: string[]; price_range: { min: number | null; max: number | null } };
+    }>(`/clubs/${encodeURIComponent(slug)}${buildQuery(params)}`, signal);
+  },
+
+  getCollections(signal?: AbortSignal) {
+    return fetchJson<{ ok: boolean; collections: Collection[] }>('/collections', signal);
+  },
+
+  getCollection(
+    slug: string,
+    params: { season?: string; brand?: string; club?: string; sort?: string; page?: number } = {},
+    signal?: AbortSignal
+  ) {
+    return fetchJson<{
+      ok: boolean;
+      collection: Collection;
+      products: ProductSummary[];
+      pagination: PaginationMeta;
+      facets: CatalogFacets;
+    }>(`/collections/${encodeURIComponent(slug)}${buildQuery(params)}`, signal);
+  },
+
+  search(q: string, signal?: AbortSignal) {
+    return fetchJson<{
+      ok: boolean;
+      query: string;
+      products: ProductSummary[];
+      clubs: Club[];
+      categories: Category[];
+      brands: Brand[];
+      suggestions: {
+        clubs: Pick<Club, 'id' | 'name' | 'short_name' | 'slug' | 'logo_url' | 'entity_type'>[];
+        categories: Pick<Category, 'id' | 'name' | 'slug'>[];
+      };
+    }>(`/search${buildQuery({ q })}`, signal);
+  },
+};

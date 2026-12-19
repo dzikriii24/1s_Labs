@@ -1,0 +1,59 @@
+-- ============================================================================
+-- KOLEKT — Verified Jersey Insertion Template
+-- Use this template when adding verified jersey products with authorized imagery.
+-- Never invent prices, authenticity status, or unauthorized image URLs.
+-- ============================================================================
+
+-- Example:
+-- INSERT INTO products (
+--   category_id, brand_id, club_id, name, slug, badge, season, product_type,
+--   color, description, price, currency, stock_status, condition_status,
+--   authenticity_status, external_url, whatsapp_number, is_featured, is_published
+-- ) VALUES (
+--   (SELECT id FROM categories WHERE slug = 'football-jerseys'),
+--   (SELECT id FROM brands WHERE slug = 'adidas'),
+--   (SELECT id FROM clubs WHERE slug = 'manchester-united'),
+--   'Manchester United Home Jersey 2025/2026',
+--   'manchester-united-home-jersey-2025-2026',
+--   'New Season',
+--   '2025/2026',
+--   'Home Jersey',
+--   'Red / White',
+--   'Verified product description here.',
+--   NULL, -- Leave NULL unless verified price is available
+--   'IDR',
+--   NULL,
+--   'New',
+--   'Official Merchandise', -- Or: 'Licensed Product', 'Replica', 'Unverified'
+--   'https://example-authorized-store.com/product',
+--   NULL,
+--   1,
+--   1
+-- );
+--
+-- SET @product_id = LAST_INSERT_ID();
+--
+-- INSERT INTO product_images (
+--   product_id, image_url, alt_text, source_url, source_platform,
+--   attribution, permission_status, is_primary, sort_order
+-- ) VALUES (
+--   @product_id,
+--   'https://authorized-image-url.example/jersey.jpg',
+--   'Manchester United Home Jersey 2025/2026 Front View',
+--   'https://original-source-page.example/item',
+--   'Official Store',
+--   'Manufacturer / Creator Attribution',
+--   'authorized',
+--   1,
+--   1
+-- );
+--
+-- INSERT INTO product_attributes (product_id, attribute_name, attribute_value, sort_order) VALUES
+--   (@product_id, 'Material', '100% Recycled Polyester', 1),
+--   (@product_id, 'Fit', 'Regular Fit', 2);
+--
+-- INSERT INTO product_variants (product_id, variant_group, variant_label, is_available, sort_order) VALUES
+--   (@product_id, 'Size', 'S', 1, 1),
+--   (@product_id, 'Size', 'M', 1, 2),
+--   (@product_id, 'Size', 'L', 1, 3),
+--   (@product_id, 'Size', 'XL', 1, 4);
