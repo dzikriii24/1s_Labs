@@ -65,3 +65,4 @@ export function HeroBanner({ settings }: HeroBannerProps) {
     </section>
   );
 }
+

@@ -169,3 +169,4 @@ export const catalogApi = {
     }>(`/search${buildQuery({ q })}`, signal);
   },
 };
+

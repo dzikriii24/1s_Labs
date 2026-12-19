@@ -27,3 +27,4 @@ export function useSeo({ title, description }: SeoOptions) {
     if (ogTitle) ogTitle.setAttribute('content', fullTitle);
   }, [title, description]);
 }
+

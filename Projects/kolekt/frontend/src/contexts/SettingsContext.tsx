@@ -40,3 +40,4 @@ export function SettingsProvider({ children }: { children: ReactNode }) {
 export function useSiteSettings(): SiteSettings {
   return useContext(SettingsContext);
 }
+

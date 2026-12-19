@@ -1,8 +1,7 @@
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import { Link, NavLink } from 'react-router-dom';
-import { Heart, Menu, Search } from 'lucide-react';
-import { useWishlist } from '../contexts/WishlistContext';
-import { SearchBar } from './SearchBar';
+import { Menu, Search } from 'lucide-react';
+import { SearchModal } from './SearchModal';
 import { MobileNavigation } from './MobileNavigation';
 
 const NAV_LINKS = [
@@ -16,7 +15,18 @@ const NAV_LINKS = [
 
 export function Navbar() {
   const [mobileOpen, setMobileOpen] = useState(false);
-  const { count } = useWishlist();
+  const [searchOpen, setSearchOpen] = useState(false);
+
+  useEffect(() => {
+    const onKeyDown = (e: KeyboardEvent) => {
+      if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === 'k') {
+        e.preventDefault();
+        setSearchOpen((prev) => !prev);
+      }
+    };
+    window.addEventListener('keydown', onKeyDown);
+    return () => window.removeEventListener('keydown', onKeyDown);
+  }, []);
 
   return (
     <>
@@ -48,31 +58,32 @@ export function Navbar() {
             </nav>
           </div>
 
-          <div className="flex items-center gap-2 sm:gap-3">
-            <div className="hidden w-52 lg:block xl:w-64">
-              <SearchBar placeholder="Search catalog..." />
-            </div>
+          <div className="flex items-center gap-2">
+            {/* Desktop Search Modal Trigger */}
+            <button
+              type="button"
+              onClick={() => setSearchOpen(true)}
+              aria-label="Search catalog"
+              className="hidden h-9 w-56 items-center justify-between gap-3 rounded-lg border border-[#EAEAEA] bg-[#F8F8F8] px-3 text-xs text-[#737373] transition-colors hover:border-[#D4D4D4] hover:bg-white hover:text-[#171717] lg:flex xl:w-64"
+            >
+              <span className="flex items-center gap-2">
+                <Search className="h-3.5 w-3.5" />
+                <span>Search catalog...</span>
+              </span>
+              <kbd className="rounded border border-[#E2E2E2] bg-white px-1.5 py-0.5 font-sans text-[10px] font-medium text-[#737373]">
+                ⌘K
+              </kbd>
+            </button>
 
-            <Link
-              to="/search"
-              aria-label="Search"
+            {/* Tablet & Mobile Search Modal Trigger */}
+            <button
+              type="button"
+              onClick={() => setSearchOpen(true)}
+              aria-label="Open search"
               className="flex h-9 w-9 items-center justify-center rounded-lg text-[#525252] transition-colors hover:bg-[#F8F8F8] hover:text-[#171717] lg:hidden"
             >
               <Search className="h-[18px] w-[18px]" />
-            </Link>
-
-            <Link
-              to="/wishlist"
-              aria-label={`Saved items (${count})`}
-              className="relative flex h-9 w-9 items-center justify-center rounded-lg text-[#525252] transition-colors hover:bg-[#F8F8F8] hover:text-[#171717]"
-            >
-              <Heart className="h-[18px] w-[18px]" />
-              {count > 0 && (
-                <span className="absolute right-1 top-1 flex h-4 min-w-4 items-center justify-center rounded-full bg-[#171717] px-1 text-[10px] font-semibold text-white">
-                  {count > 9 ? '9+' : count}
-                </span>
-              )}
-            </Link>
+            </button>
 
             <button
               type="button"
@@ -86,11 +97,16 @@ export function Navbar() {
         </div>
       </header>
 
+      <SearchModal open={searchOpen} onClose={() => setSearchOpen(false)} />
+
       <MobileNavigation
         open={mobileOpen}
         onClose={() => setMobileOpen(false)}
+        onOpenSearch={() => {
+          setMobileOpen(false);
+          setSearchOpen(true);
+        }}
         links={NAV_LINKS}
-        wishlistCount={count}
       />
     </>
   );

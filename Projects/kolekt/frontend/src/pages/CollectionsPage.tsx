@@ -66,3 +66,4 @@ export function CollectionsPage() {
     </div>
   );
 }
+

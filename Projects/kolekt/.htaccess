@@ -54,3 +54,4 @@ Options -Indexes +FollowSymLinks
    php_flag display_errors Off
 </IfModule>
 # END cPanel-generated php ini directives, do not edit
+

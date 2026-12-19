@@ -48,3 +48,4 @@ export function ClubCard({ club, compact = false }: ClubCardProps) {
     </Link>
   );
 }
+

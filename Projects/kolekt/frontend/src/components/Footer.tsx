@@ -44,11 +44,6 @@ export function Footer() {
                     Brands
                   </Link>
                 </li>
-                <li>
-                  <Link to="/wishlist" className="transition-colors hover:text-[#171717]">
-                    Saved Items
-                  </Link>
-                </li>
               </ul>
             </div>
 
@@ -141,3 +136,4 @@ export function Footer() {
     </footer>
   );
 }
+

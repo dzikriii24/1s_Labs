@@ -133,3 +133,4 @@ ON DUPLICATE KEY UPDATE
   is_featured = VALUES(is_featured),
   sort_order = VALUES(sort_order),
   is_active = VALUES(is_active);
+

@@ -1,9 +1,8 @@
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import { Link, useParams } from 'react-router-dom';
-import { Check, ChevronRight, ExternalLink, Heart, MessageCircle, Share2, ShieldCheck } from 'lucide-react';
+import { Check, ChevronRight, ExternalLink, MessageCircle, Share2, ShieldCheck } from 'lucide-react';
 import { catalogApi } from '../services/api';
 import { useSeo } from '../hooks/useSeo';
-import { useWishlist } from '../contexts/WishlistContext';
 import { ProductGallery } from '../components/ProductGallery';
 import { ProductGrid } from '../components/ProductGrid';
 import { PageLoadingState } from '../components/LoadingState';
@@ -13,7 +12,6 @@ import type { ProductDetail, ProductSummary, ProductVariant } from '../types/cat
 
 export function ProductDetailPage() {
   const { slug = '' } = useParams();
-  const { has, toggle } = useWishlist();
 
   const [product, setProduct] = useState<ProductDetail | null>(null);
   const [related, setRelated] = useState<ProductSummary[]>([]);
@@ -118,7 +116,6 @@ export function ProductDetailPage() {
     );
   }
 
-  const saved = has(product.id);
   const activePriceOverride = Object.values(selectedVariants).find((v) => v.price_override !== null)?.price_override;
   const displayPrice = formatPrice(activePriceOverride ?? product.price, product.currency);
   const validExternal = isValidExternalUrl(product.external_url);
@@ -302,20 +299,6 @@ export function ProductDetailPage() {
 
             <button
               type="button"
-              onClick={() => toggle(product.id)}
-              aria-pressed={saved}
-              className={`inline-flex items-center justify-center gap-2 rounded-lg border px-4 py-3 text-sm font-medium transition-colors ${
-                saved
-                  ? 'border-[#171717] bg-[#171717] text-white'
-                  : 'border-[#EAEAEA] bg-white text-[#171717] hover:border-[#171717]'
-              }`}
-            >
-              <Heart className={`h-4 w-4 ${saved ? 'fill-current' : ''}`} />
-              {saved ? 'Saved' : 'Save'}
-            </button>
-
-            <button
-              type="button"
               onClick={handleShare}
               className="inline-flex items-center justify-center gap-2 rounded-lg border border-[#EAEAEA] bg-white px-4 py-3 text-sm font-medium text-[#171717] transition-colors hover:border-[#171717]"
             >
@@ -356,3 +339,4 @@ export function ProductDetailPage() {
     </div>
   );
 }
+

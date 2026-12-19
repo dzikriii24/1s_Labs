@@ -28,3 +28,4 @@ export function isValidExternalUrl(url: string | null | undefined): boolean {
     return false;
   }
 }
+

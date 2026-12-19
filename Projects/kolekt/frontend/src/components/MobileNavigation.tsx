@@ -1,16 +1,15 @@
 import { useEffect } from 'react';
 import { Link, NavLink } from 'react-router-dom';
-import { Heart, X } from 'lucide-react';
-import { SearchBar } from './SearchBar';
+import { Search, X } from 'lucide-react';
 
 interface MobileNavigationProps {
   open: boolean;
   onClose: () => void;
+  onOpenSearch: () => void;
   links: { label: string; to: string }[];
-  wishlistCount: number;
 }
 
-export function MobileNavigation({ open, onClose, links, wishlistCount }: MobileNavigationProps) {
+export function MobileNavigation({ open, onClose, onOpenSearch, links }: MobileNavigationProps) {
   useEffect(() => {
     if (!open) return;
     const onKey = (e: KeyboardEvent) => {
@@ -45,10 +44,14 @@ export function MobileNavigation({ open, onClose, links, wishlistCount }: Mobile
         </div>
 
         <div className="border-b border-[#EAEAEA] px-5 py-4">
-          <SearchBar size="md" onSubmitSearch={(q) => {
-            onClose();
-            window.location.assign(q ? `/search?q=${encodeURIComponent(q)}` : '/search');
-          }} />
+          <button
+            type="button"
+            onClick={onOpenSearch}
+            className="flex w-full items-center gap-2.5 rounded-lg border border-[#EAEAEA] bg-[#F8F8F8] px-3.5 py-2.5 text-left text-sm text-[#737373] transition-colors hover:border-[#171717] hover:bg-white hover:text-[#171717]"
+          >
+            <Search className="h-4 w-4" />
+            <span>Search clubs, jerseys...</span>
+          </button>
         </div>
 
         <nav className="flex-1 overflow-y-auto px-3 py-4">
@@ -83,22 +86,6 @@ export function MobileNavigation({ open, onClose, links, wishlistCount }: Mobile
             </li>
           </ul>
         </nav>
-
-        <div className="border-t border-[#EAEAEA] px-5 py-4">
-          <Link
-            to="/wishlist"
-            onClick={onClose}
-            className="flex items-center justify-between rounded-lg border border-[#EAEAEA] px-3.5 py-2.5 text-sm font-medium text-[#171717] hover:bg-[#F8F8F8]"
-          >
-            <span className="flex items-center gap-2">
-              <Heart className="h-4 w-4" />
-              Saved Items
-            </span>
-            <span className="rounded-full bg-[#F8F8F8] px-2 py-0.5 text-xs font-medium text-[#737373]">
-              {wishlistCount}
-            </span>
-          </Link>
-        </div>
       </div>
     </div>
   );

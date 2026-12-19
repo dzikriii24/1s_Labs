@@ -84,3 +84,4 @@ function getKolektDb(): PDO
 
     return $pdo;
 }
+

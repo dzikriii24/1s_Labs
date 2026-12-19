@@ -162,3 +162,4 @@ export interface HomePayload {
   categories: Category[];
   brands: Brand[];
 }
+

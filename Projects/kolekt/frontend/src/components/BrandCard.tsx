@@ -52,3 +52,4 @@ export function BrandCard({ brand }: BrandCardProps) {
     </Link>
   );
 }
+

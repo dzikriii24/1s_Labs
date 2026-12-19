@@ -47,3 +47,4 @@ export function CollectionCard({ collection }: CollectionCardProps) {
     </Link>
   );
 }
+

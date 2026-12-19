@@ -60,3 +60,4 @@ export function SearchBar({
     </form>
   );
 }
+

@@ -10,3 +10,4 @@ Powered by **1sLabs** · Live at `https://kolekt.1slabs.my.id/`
 
 ## Adding Verified Products
 Use `database/add_jersey_template.sql` to insert verified product records with authorized imagery, source provenance metadata (`source_url`, `source_platform`, `attribution`, `permission_status`), dynamic attributes, and variants.
+

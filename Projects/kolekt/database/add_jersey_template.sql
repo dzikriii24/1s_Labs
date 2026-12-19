@@ -57,3 +57,4 @@
 --   (@product_id, 'Size', 'M', 1, 2),
 --   (@product_id, 'Size', 'L', 1, 3),
 --   (@product_id, 'Size', 'XL', 1, 4);
+

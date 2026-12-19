@@ -1,7 +1,5 @@
 import { Link } from 'react-router-dom';
-import { Heart } from 'lucide-react';
 import { SafeImage } from './SafeImage';
-import { useWishlist } from '../contexts/WishlistContext';
 import { formatPrice } from '../utils/format';
 import type { ProductSummary } from '../types/catalog';
 
@@ -10,8 +8,6 @@ interface ProductCardProps {
 }
 
 export function ProductCard({ product }: ProductCardProps) {
-  const { has, toggle } = useWishlist();
-  const saved = has(product.id);
   const priceLabel = formatPrice(product.price, product.currency);
   const secondaryLabel = product.club?.name || product.brand?.name || product.category?.name;
 
@@ -32,20 +28,6 @@ export function ProductCard({ product }: ProductCardProps) {
             {product.badge}
           </span>
         )}
-
-        <button
-          type="button"
-          onClick={() => toggle(product.id)}
-          aria-label={saved ? `Remove ${product.name} from saved items` : `Save ${product.name}`}
-          aria-pressed={saved}
-          className={`absolute right-3 top-3 flex h-8 w-8 items-center justify-center rounded-full border transition-colors ${
-            saved
-              ? 'border-[#171717] bg-[#171717] text-white'
-              : 'border-[#EAEAEA] bg-white/90 text-[#525252] hover:border-[#171717] hover:text-[#171717]'
-          }`}
-        >
-          <Heart className={`h-3.5 w-3.5 ${saved ? 'fill-current' : ''}`} />
-        </button>
       </div>
 
       <div className="mt-3 flex flex-1 flex-col">
@@ -75,3 +57,4 @@ export function ProductCard({ product }: ProductCardProps) {
     </article>
   );
 }
+

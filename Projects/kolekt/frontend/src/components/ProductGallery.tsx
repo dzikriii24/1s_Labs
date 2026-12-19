@@ -103,3 +103,4 @@ export function ProductGallery({ images, productName }: ProductGalleryProps) {
     </div>
   );
 }
+
