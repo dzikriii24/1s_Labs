@@ -1,6 +1,6 @@
 import { createContext, useContext, useEffect, useState, type ReactNode } from 'react';
 import { catalogApi } from '../services/api';
-import type { PublicNavItem, PublicPageMeta, SiteSettings } from '../types/catalog';
+import type { HeroBannerSlide, PublicNavItem, PublicPageMeta, SiteSettings } from '../types/catalog';
 import type {
   CatalogSettingsConfig,
   CmsBannerSettings,
@@ -294,6 +294,7 @@ export interface CmsContextValue {
   seo: SeoConfig;
   features: FeaturesConfig;
   navbarItems: PublicNavItem[] | null;
+  studioBanners?: HeroBannerSlide[] | null;
   pages: Record<string, PublicPageMeta>;
   previewMode: boolean;
   loaded: boolean;
@@ -425,12 +426,36 @@ export function SettingsProvider({ children }: { children: ReactNode }) {
           previewMode: Boolean(res.preview_mode),
           loaded: true,
         });
+        if (typeof window !== 'undefined' && window.parent !== window) {
+          window.parent.postMessage({ type: 'KOLEKT_STUDIO_READY' }, window.location.origin);
+        }
       })
       .catch(() => {
         // Fallback silently
       });
 
     return () => controller.abort();
+  }, []);
+
+  // Listen for live Studio draft sync when rendered inside the Admin Visual Studio mobile/tablet iframe
+  useEffect(() => {
+    if (typeof window === 'undefined' || window.parent === window) return;
+
+    const onMessage = (e: MessageEvent) => {
+      if (e.origin !== window.location.origin) return;
+      if (!e.data || e.data.type !== 'KOLEKT_STUDIO_SYNC' || !e.data.payload) return;
+      const p = e.data.payload as Partial<CmsContextValue>;
+      setState((prev) => ({
+        ...prev,
+        ...p,
+        previewMode: false,
+        loaded: true,
+      }));
+    };
+
+    window.addEventListener('message', onMessage);
+    window.parent.postMessage({ type: 'KOLEKT_STUDIO_READY' }, window.location.origin);
+    return () => window.removeEventListener('message', onMessage);
   }, []);
 
   return <CmsContext.Provider value={state}>{children}</CmsContext.Provider>;

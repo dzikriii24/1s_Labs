@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState, type ReactNode } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import { ArrowDown, ArrowUp, ChevronRight, Eye, EyeOff, MessageCircle, Ruler, Settings2, Share2, ShieldCheck } from 'lucide-react';
 import { CmsOverrideProvider, useCms } from '../../contexts/SettingsContext';
 import { HeroBanner } from '../../components/HeroBanner';
@@ -152,9 +152,12 @@ export function StudioCanvas({
   const baseCms = useCms();
   const scrollContainerRef = useRef<HTMLDivElement>(null);
   const innerCanvasRef = useRef<HTMLDivElement>(null);
+  const iframeRef = useRef<HTMLIFrameElement>(null);
   const [containerWidth, setContainerWidth] = useState(960);
+  const [containerHeight, setContainerHeight] = useState(720);
   const [canvasHeight, setCanvasHeight] = useState(900);
 
+  const isDeviceFrame = viewport === 'mobile' || viewport === 'tablet';
   const targetLogicalWidth = viewport === 'mobile' ? 390 : viewport === 'tablet' ? 768 : 1280;
 
   useEffect(() => {
@@ -163,6 +166,7 @@ export function StudioCanvas({
     const ro = new ResizeObserver((entries) => {
       for (const entry of entries) {
         setContainerWidth(entry.contentRect.width);
+        setContainerHeight(entry.contentRect.height);
       }
     });
     ro.observe(el);
@@ -170,6 +174,7 @@ export function StudioCanvas({
   }, []);
 
   useEffect(() => {
+    if (isDeviceFrame) return;
     const el = innerCanvasRef.current;
     if (!el || typeof ResizeObserver === 'undefined') return;
     const ro = new ResizeObserver((entries) => {
@@ -179,7 +184,7 @@ export function StudioCanvas({
     });
     ro.observe(el);
     return () => ro.disconnect();
-  }, [activePageKey, viewport, sections, pages, banners]);
+  }, [isDeviceFrame, activePageKey, viewport, sections, pages, banners]);
 
   const availableWidth = Math.max(280, containerWidth - 32);
   const scale =
@@ -187,55 +192,150 @@ export function StudioCanvas({
       ? Math.max(0.32, availableWidth / targetLogicalWidth)
       : 1;
 
-  const previewPagesMap = { ...baseCms.pages };
-  for (const p of pages) {
-    previewPagesMap[p.slug] = {
-      id: p.id,
-      title: p.title,
-      slug: p.slug,
-      nav_label: p.nav_label,
-      description: p.description,
-      content_html: p.content_html,
-      cover_image_url: p.cover_image_url,
-      layout_settings: p.layout_settings || {},
-      seo_title: p.seo_title,
-      seo_description: p.seo_description,
-      og_image_url: p.og_image_url,
-      status: p.status,
-      is_system: p.is_system,
-      is_active: p.is_active,
+  const publicNavTree = useMemo(() => buildPublicNavTree(navItems), [navItems]);
+
+  const previewPagesMap = useMemo(() => {
+    const map = { ...baseCms.pages };
+    for (const p of pages) {
+      map[p.slug] = {
+        id: p.id,
+        title: p.title,
+        slug: p.slug,
+        nav_label: p.nav_label,
+        description: p.description,
+        content_html: p.content_html,
+        cover_image_url: p.cover_image_url,
+        layout_settings: p.layout_settings || {},
+        seo_title: p.seo_title,
+        seo_description: p.seo_description,
+        og_image_url: p.og_image_url,
+        status: p.status,
+        is_system: p.is_system,
+        is_active: p.is_active,
+      };
+    }
+    return map;
+  }, [baseCms.pages, pages]);
+
+  const activeSlides = useMemo(
+    () =>
+      banners
+        .filter((b) => b.is_active || (target?.kind === 'banner' && target.bannerId === b.id))
+        .map((b) => ({
+          id: b.id,
+          eyebrow: b.eyebrow,
+          headline: b.headline,
+          description: b.description,
+          image_url: b.image_url,
+          mobile_image_url: b.mobile_image_url,
+          link_url: b.link_url,
+          cta_label: b.cta_label,
+          show_overlay: b.show_overlay,
+          text_align: b.text_align,
+          overlay_opacity: b.overlay_opacity,
+          banner_height: b.banner_height,
+          image_position: b.image_position,
+          sort_order: b.sort_order,
+        })),
+    [banners, target]
+  );
+
+  const selectedBannerFirst = useMemo(
+    () =>
+      target?.kind === 'banner' && target.bannerId
+        ? [
+            ...activeSlides.filter((s) => s.id === target.bannerId),
+            ...activeSlides.filter((s) => s.id !== target.bannerId),
+          ]
+        : activeSlides,
+    [activeSlides, target]
+  );
+
+  const syncIframe = useCallback(() => {
+    const win = iframeRef.current?.contentWindow;
+    if (!win) return;
+    win.postMessage(
+      {
+        type: 'KOLEKT_STUDIO_SYNC',
+        payload: {
+          navbar: navbarConfig,
+          bannerSettings,
+          homepageSections: sections,
+          productDetailSettings: pdConfig,
+          navbarItems: publicNavTree,
+          studioBanners: selectedBannerFirst,
+          pages: previewPagesMap,
+        },
+      },
+      window.location.origin
+    );
+  }, [navbarConfig, bannerSettings, sections, pdConfig, publicNavTree, selectedBannerFirst, previewPagesMap]);
+
+  useEffect(() => {
+    if (!isDeviceFrame) return;
+    syncIframe();
+  }, [isDeviceFrame, syncIframe]);
+
+  useEffect(() => {
+    if (!isDeviceFrame) return;
+    const onMessage = (e: MessageEvent) => {
+      if (e.origin !== window.location.origin) return;
+      if (e.data?.type === 'KOLEKT_STUDIO_READY') {
+        syncIframe();
+      }
     };
+    window.addEventListener('message', onMessage);
+    return () => window.removeEventListener('message', onMessage);
+  }, [isDeviceFrame, syncIframe]);
+
+  const iframeUrl = useMemo(() => {
+    if (activePageKey === 'home') return '/?preview=1';
+    if (activePageKey === 'product-detail') {
+      return sampleProduct ? `/product/${sampleProduct.slug}?preview=1` : '/products?preview=1';
+    }
+    const pageRec = pages.find((p) => p.slug === activePageKey);
+    if (pageRec && !pageRec.is_system) return `/page/${pageRec.slug}?preview=1`;
+    return `/${activePageKey}?preview=1`;
+  }, [activePageKey, pages, sampleProduct]);
+
+  if (isDeviceFrame) {
+    const frameLogicalHeight = Math.max(660, Math.round((containerHeight - 56) / scale));
+    return (
+      <div
+        ref={scrollContainerRef}
+        className="flex min-h-0 min-w-0 flex-1 flex-col items-center overflow-auto bg-[#EFEFEF] p-4"
+      >
+        <div className="mb-2.5 flex items-center gap-2 text-[11px] font-medium text-[#737373]">
+          <span className="rounded-full border border-[#DCDCDC] bg-white px-2.5 py-0.5 text-[#171717]">
+            {viewport === 'mobile' ? 'Mobile 390px (Live Responsive)' : 'Tablet 768px (Live Responsive)'}
+          </span>
+          <span>Scroll &amp; tap menu directly inside device</span>
+        </div>
+        <div
+          className="overflow-hidden rounded-[24px] border-[6px] border-[#171717] bg-white shadow-xl"
+          style={{
+            width: `${Math.round(targetLogicalWidth * scale) + 12}px`,
+            height: `${Math.round(frameLogicalHeight * scale) + 12}px`,
+          }}
+        >
+          <iframe
+            ref={iframeRef}
+            key={iframeUrl}
+            src={iframeUrl}
+            title={`KOLEKT ${viewport} live preview`}
+            onLoad={syncIframe}
+            className="border-0 bg-white"
+            style={{
+              width: `${targetLogicalWidth}px`,
+              height: `${frameLogicalHeight}px`,
+              transform: scale < 1 ? `scale(${scale})` : undefined,
+              transformOrigin: 'top left',
+            }}
+          />
+        </div>
+      </div>
+    );
   }
-
-  const publicNavTree = buildPublicNavTree(navItems);
-
-  // Ensure selected banner slide appears first if it's currently being edited
-  const activeSlides = banners
-    .filter((b) => b.is_active || (target?.kind === 'banner' && target.bannerId === b.id))
-    .map((b) => ({
-      id: b.id,
-      eyebrow: b.eyebrow,
-      headline: b.headline,
-      description: b.description,
-      image_url: b.image_url,
-      mobile_image_url: b.mobile_image_url,
-      link_url: b.link_url,
-      cta_label: b.cta_label,
-      show_overlay: b.show_overlay,
-      text_align: b.text_align,
-      overlay_opacity: b.overlay_opacity,
-      banner_height: b.banner_height,
-      image_position: b.image_position,
-      sort_order: b.sort_order,
-    }));
-
-  const selectedBannerFirst =
-    target?.kind === 'banner' && target.bannerId
-      ? [
-          ...activeSlides.filter((s) => s.id === target.bannerId),
-          ...activeSlides.filter((s) => s.id !== target.bannerId),
-        ]
-      : activeSlides;
 
   const activePageRecord = pages.find((p) => p.slug === activePageKey);
 

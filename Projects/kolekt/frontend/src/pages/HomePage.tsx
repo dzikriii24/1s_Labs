@@ -29,7 +29,7 @@ const DEFAULT_HOME_SECTIONS: HomepageSection[] = [
 ];
 
 export function HomePage() {
-  const { homepageSections, features, seo, pages } = useCms();
+  const { homepageSections, features, seo, pages, studioBanners } = useCms();
   const homePageMeta = pages.home;
 
   useSeo({
@@ -99,7 +99,10 @@ export function HomePage() {
     if (sec.type === 'hero_banner') {
       return (
         <div key={sec.id} className={visibilityClass}>
-          <HeroBanner settings={data?.settings ?? {}} slides={data?.banners} />
+          <HeroBanner
+            settings={data?.settings ?? {}}
+            slides={studioBanners && studioBanners.length > 0 ? studioBanners : data?.banners}
+          />
         </div>
       );
     }
