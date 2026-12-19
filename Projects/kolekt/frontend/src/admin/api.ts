@@ -68,10 +68,18 @@ async function req<T>(path: string, init: RequestInit = {}): Promise<T> {
   return data as T;
 }
 
-function qs(params: Record<string, string | number | undefined | null>): string {
+function qs(params: Record<string, string | number | undefined | null | Record<string, string>>): string {
   const s = new URLSearchParams();
   Object.entries(params).forEach(([k, v]) => {
-    if (v !== undefined && v !== null && String(v).trim() !== '') {
+    if (k === 'attrs' && v && typeof v === 'object') {
+      Object.entries(v as Record<string, string>).forEach(([ak, av]) => {
+        if (av !== undefined && av !== null && String(av).trim() !== '') {
+          s.set(`attr[${ak}]`, String(av).trim());
+        }
+      });
+      return;
+    }
+    if (v !== undefined && v !== null && typeof v !== 'object' && String(v).trim() !== '') {
       s.set(k, String(v).trim());
     }
   });
@@ -186,11 +194,21 @@ export const adminApi = {
     req<{ ok: true }>('/banners/reorder', { method: 'PUT', body: JSON.stringify({ ids }) }),
 
   // Products
-  getProducts: (params: Record<string, string | number | undefined>) =>
+  getProducts: (params: Record<string, string | number | undefined | Record<string, string>>) =>
     req<{
       ok: true;
       products: AdminProductRow[];
       pagination: { page: number; limit: number; total: number; total_pages: number };
+      status_counts?: { all: number; published: number; draft: number; archived: number; featured: number };
+      facets?: {
+        availabilities: { value: string; count: number }[];
+        dynamic_attributes: {
+          attr_key: string;
+          name: string;
+          unit: string | null;
+          values: { value: string; count: number }[];
+        }[];
+      };
     }>(`/products${qs(params)}`),
   getProduct: (id: number) => req<{ ok: true; product: Record<string, unknown> }>(`/products/${id}`),
   createProduct: (payload: Record<string, unknown>) =>

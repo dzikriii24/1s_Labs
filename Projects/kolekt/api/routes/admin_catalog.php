@@ -175,8 +175,8 @@ function handleAdminCatalogRoute(PDO $pdo, array $admin, string $route, string $
             $params = [];
             if (!empty($_GET['q'])) {
                 $like = '%' . trim((string)$_GET['q']) . '%';
-                $where[] = '(p.name LIKE ? OR p.sku LIKE ? OR p.slug LIKE ? OR cl.name LIKE ? OR b.name LIKE ?)';
-                array_push($params, $like, $like, $like, $like, $like);
+                $where[] = '(p.name LIKE ? OR p.sku LIKE ? OR p.slug LIKE ? OR p.description LIKE ? OR cl.name LIKE ? OR b.name LIKE ? OR c.name LIKE ? OR EXISTS (SELECT 1 FROM product_attributes pa WHERE pa.product_id = p.id AND pa.attribute_value LIKE ?) OR EXISTS (SELECT 1 FROM collection_products cp INNER JOIN collections col ON col.id = cp.collection_id WHERE cp.product_id = p.id AND col.name LIKE ?))';
+                array_push($params, $like, $like, $like, $like, $like, $like, $like, $like, $like);
             }
             if (!empty($_GET['category_id'])) {
                 $where[] = 'p.category_id = ?';
@@ -194,6 +194,28 @@ function handleAdminCatalogRoute(PDO $pdo, array $admin, string $route, string $
                 $where[] = 'EXISTS (SELECT 1 FROM collection_products cp WHERE cp.collection_id = ? AND cp.product_id = p.id)';
                 $params[] = (int)$_GET['collection_id'];
             }
+            if (!empty($_GET['stock_status'])) {
+                $where[] = 'p.stock_status = ?';
+                $params[] = trim((string)$_GET['stock_status']);
+            }
+            if (isset($_GET['min_price']) && $_GET['min_price'] !== '' && is_numeric($_GET['min_price'])) {
+                $where[] = 'p.price IS NOT NULL AND p.price >= ?';
+                $params[] = (float)$_GET['min_price'];
+            }
+            if (isset($_GET['max_price']) && $_GET['max_price'] !== '' && is_numeric($_GET['max_price'])) {
+                $where[] = 'p.price IS NOT NULL AND p.price <= ?';
+                $params[] = (float)$_GET['max_price'];
+            }
+            if (!empty($_GET['attr']) && is_array($_GET['attr'])) {
+                foreach ($_GET['attr'] as $rawKey => $rawVal) {
+                    $attrKey = preg_replace('/[^a-z0-9_]/i', '_', (string)$rawKey);
+                    $valStr = trim((string)$rawVal);
+                    if ($attrKey === '' || $valStr === '') continue;
+                    $where[] = 'EXISTS (SELECT 1 FROM product_attributes pa WHERE pa.product_id = p.id AND pa.attr_key = ? AND pa.attribute_value = ?)';
+                    $params[] = $attrKey;
+                    $params[] = $valStr;
+                }
+            }
             if (!empty($_GET['status']) && in_array($_GET['status'], ['published', 'draft', 'archived'], true)) {
                 $where[] = 'p.status = ?';
                 $params[] = $_GET['status'];
@@ -206,8 +228,9 @@ function handleAdminCatalogRoute(PDO $pdo, array $admin, string $route, string $
             $sort = (string)($_GET['sort'] ?? 'updated_desc');
             $order = match ($sort) {
                 'name_asc' => 'p.name ASC',
-                'price_asc' => '(p.price IS NULL) ASC, p.price ASC',
-                'price_desc' => '(p.price IS NULL) ASC, p.price DESC',
+                'name_desc' => 'p.name DESC',
+                'price_asc' => '(p.price IS NULL) ASC, p.price ASC, p.id DESC',
+                'price_desc' => '(p.price IS NULL) ASC, p.price DESC, p.id DESC',
                 'newest' => 'p.created_at DESC, p.id DESC',
                 default => 'p.updated_at DESC, p.id DESC',
             };
@@ -217,7 +240,7 @@ function handleAdminCatalogRoute(PDO $pdo, array $admin, string $route, string $
             $offset = ($page - 1) * $limit;
 
             $whereSql = implode(' AND ', $where);
-            $cnt = $pdo->prepare("SELECT COUNT(*) FROM products p LEFT JOIN brands b ON b.id = p.brand_id LEFT JOIN clubs cl ON cl.id = p.club_id WHERE {$whereSql}");
+            $cnt = $pdo->prepare("SELECT COUNT(*) FROM products p INNER JOIN categories c ON c.id = p.category_id LEFT JOIN brands b ON b.id = p.brand_id LEFT JOIN clubs cl ON cl.id = p.club_id WHERE {$whereSql}");
             $cnt->execute($params);
             $total = (int)$cnt->fetchColumn();
 
@@ -249,10 +272,41 @@ function handleAdminCatalogRoute(PDO $pdo, array $admin, string $route, string $
                 return $r;
             }, $stmt->fetchAll());
 
+            $statusCounts = [
+                'all' => (int)$pdo->query('SELECT COUNT(*) FROM products')->fetchColumn(),
+                'published' => (int)$pdo->query("SELECT COUNT(*) FROM products WHERE status = 'published'")->fetchColumn(),
+                'draft' => (int)$pdo->query("SELECT COUNT(*) FROM products WHERE status = 'draft'")->fetchColumn(),
+                'archived' => (int)$pdo->query("SELECT COUNT(*) FROM products WHERE status = 'archived'")->fetchColumn(),
+                'featured' => (int)$pdo->query('SELECT COUNT(*) FROM products WHERE is_featured = 1')->fetchColumn(),
+            ];
+
+            $availRows = $pdo->query("SELECT stock_status, COUNT(*) AS cnt FROM products WHERE stock_status IS NOT NULL AND stock_status <> '' GROUP BY stock_status ORDER BY stock_status ASC")->fetchAll();
+            $dynRows = $pdo->query("
+                SELECT ad.attr_key, ad.name, ad.unit, ad.sort_order, pa.attribute_value, COUNT(DISTINCT pa.product_id) AS cnt
+                FROM attribute_definitions ad
+                INNER JOIN product_attributes pa ON pa.attr_key = ad.attr_key
+                WHERE ad.is_active = 1 AND ad.is_filterable = 1 AND pa.attribute_value IS NOT NULL AND TRIM(pa.attribute_value) <> ''
+                GROUP BY ad.id, ad.attr_key, ad.name, ad.unit, ad.sort_order, pa.attribute_value
+                ORDER BY ad.sort_order ASC, ad.name ASC, cnt DESC
+            ")->fetchAll();
+            $dynFacets = [];
+            foreach ($dynRows as $dr) {
+                $k = (string)$dr['attr_key'];
+                if (!isset($dynFacets[$k])) {
+                    $dynFacets[$k] = ['attr_key' => $k, 'name' => $dr['name'], 'unit' => $dr['unit'], 'values' => []];
+                }
+                $dynFacets[$k]['values'][] = ['value' => $dr['attribute_value'], 'count' => (int)$dr['cnt']];
+            }
+
             sendJson([
                 'ok' => true,
                 'products' => $items,
                 'pagination' => ['page' => $page, 'limit' => $limit, 'total' => $total, 'total_pages' => $total > 0 ? (int)ceil($total / $limit) : 0],
+                'status_counts' => $statusCounts,
+                'facets' => [
+                    'availabilities' => array_map(static fn($r) => ['value' => $r['stock_status'], 'count' => (int)$r['cnt']], $availRows),
+                    'dynamic_attributes' => array_values($dynFacets),
+                ],
             ]);
         }
         if ($method === 'POST') {
