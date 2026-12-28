@@ -1,14 +1,17 @@
 import { useMemo } from 'react';
 import {
   ArrowDown,
+  ArrowRight,
   ArrowUpRight,
   CheckCircle2,
   Globe,
   Layers,
   LayoutGrid,
   MessageCircle,
+  Package,
   Palette,
   RefreshCw,
+  Server,
   ShieldCheck,
   Sparkles,
   Wrench,
@@ -60,8 +63,9 @@ export default function PricingPage() {
     jsonLd: faqJsonLd,
   });
 
-  const { hero, benefits, featureGroups, industries, howItWorks, finalCta, demo } =
+  const { hero, benefits, featureGroups, industries, additionalIndustries, howItWorks, finalCta, demo } =
     KOLEKT_MARKETING_CONFIG;
+  const flowIcons = [Package, MessageCircle, Server, LayoutGrid];
 
   const contactWaHref = buildSalesWhatsAppUrl(
     whatsappNumber,
@@ -82,14 +86,7 @@ export default function PricingPage() {
         <section className="relative overflow-hidden bg-white py-14 sm:py-20 lg:py-24">
           <div className="mx-auto max-w-[1200px] px-4 sm:px-6 lg:px-8">
             <div className="grid grid-cols-1 items-center gap-12 lg:grid-cols-12 lg:gap-10">
-              <div className="lg:col-span-6">
-                <div className="inline-flex items-center gap-2 rounded-full border border-[#EAEAEA] bg-[#FAFAFA] px-3 py-1 text-xs font-medium text-[#525252]">
-                  <span className="h-1.5 w-1.5 rounded-full bg-[#2563EB]" />
-                  <span>{hero.eyebrow}</span>
-                  <span className="text-[#D4D4D4]">·</span>
-                  <span className="text-[#737373]">Universal Product Catalog CMS</span>
-                </div>
-
+              <div className="lg:col-span-6">     
                 <h1 className="mt-5 text-3xl font-bold tracking-tight text-[#171717] sm:text-4xl lg:text-[46px] lg:leading-[1.12]">
                   {hero.headline}
                 </h1>
@@ -276,47 +273,115 @@ export default function PricingPage() {
               </p>
             </div>
 
-            <div className="mt-10 grid grid-cols-1 gap-3.5 sm:grid-cols-2 md:grid-cols-3 lg:grid-cols-4">
+            <div className="mt-10 grid grid-cols-1 gap-5 sm:grid-cols-2 lg:grid-cols-3">
               {industries.map((ind) => (
                 <div
                   key={ind.name}
-                  className="rounded-xl border border-[#EAEAEA] bg-[#FAFAFA] p-4 transition-colors hover:border-[#D4D4D4] hover:bg-white"
+                  className="group overflow-hidden rounded-2xl border border-[#EAEAEA] bg-white transition-colors hover:border-[#D4D4D4]"
                 >
-                  <p className="text-sm font-semibold text-[#171717]">{ind.name}</p>
-                  <p className="mt-1 text-xs leading-relaxed text-[#737373]">{ind.detail}</p>
+                  <div className="aspect-[4/3] w-full overflow-hidden border-b border-[#EAEAEA] bg-[#F8F8F8]">
+                    <img
+                      src={ind.imageUrl}
+                      alt={ind.name}
+                      loading="lazy"
+                      className="h-full w-full object-cover transition-transform duration-500 ease-out group-hover:scale-[1.03]"
+                    />
+                  </div>
+                  <div className="p-4 sm:p-5">
+                    <h3 className="text-sm font-semibold text-[#171717]">{ind.name}</h3>
+                    <p className="mt-1 text-xs leading-relaxed text-[#737373]">{ind.detail}</p>
+                  </div>
                 </div>
+              ))}
+            </div>
+
+            <div className="mt-6 flex flex-wrap items-center gap-2 rounded-xl border border-[#EAEAEA] bg-[#FAFAFA] px-4 py-3 text-xs text-[#525252]">
+              <span className="font-semibold text-[#171717]">Kategori lain yang didukung:</span>
+              {additionalIndustries.map((extra) => (
+                <span
+                  key={extra}
+                  className="rounded-md border border-[#EAEAEA] bg-white px-2.5 py-1 text-[11px] font-medium text-[#525252]"
+                >
+                  {extra}
+                </span>
               ))}
             </div>
           </div>
         </section>
 
-        {/* 8. HOW IT WORKS */}
-        <section className="border-t border-[#EAEAEA] bg-white py-16 sm:py-20">
+        {/* 8. BUSINESS WORKFLOW */}
+        <section className="border-t border-[#EAEAEA] bg-white py-16 sm:py-24">
           <div className="mx-auto max-w-[1200px] px-4 sm:px-6 lg:px-8">
             <div className="max-w-2xl">
               <p className="text-[11px] font-semibold uppercase tracking-[0.14em] text-[#737373]">
-                Cara Kerja
+                Alur Layanan 1sLabs
               </p>
               <h2 className="mt-2 text-2xl font-bold tracking-tight text-[#171717] sm:text-3xl">
                 Dari pemesanan hingga website siap digunakan.
               </h2>
+              <p className="mt-3 text-sm leading-relaxed text-[#525252] sm:text-base">
+                Alur kerja yang ringkas dari pemilihan paket hingga Anda mengelola katalog secara mandiri.
+              </p>
             </div>
 
-            <div className="mt-10 grid grid-cols-1 gap-5 sm:grid-cols-2 lg:grid-cols-4">
-              {howItWorks.map((step) => (
-                <div
-                  key={step.step}
-                  className="rounded-xl border border-[#EAEAEA] bg-white p-5"
-                >
-                  <span className="inline-flex h-7 items-center rounded-md border border-[#EAEAEA] bg-[#F8F8F8] px-2 font-mono text-xs font-semibold text-[#171717]">
-                    {step.step}
-                  </span>
-                  <h3 className="mt-4 text-sm font-semibold text-[#171717]">{step.title}</h3>
-                  <p className="mt-1.5 text-xs leading-relaxed text-[#525252]">
-                    {step.description}
-                  </p>
-                </div>
-              ))}
+            {/* Connected Horizontal Flow on Desktop, Connected Vertical Timeline on Mobile */}
+            <div className="relative mt-12">
+              <div
+                aria-hidden="true"
+                className="pointer-events-none absolute left-10 right-10 top-6 hidden h-px bg-[#EAEAEA] lg:block"
+              />
+
+              <div className="grid grid-cols-1 gap-5 lg:grid-cols-4 lg:gap-4">
+                {howItWorks.map((step, idx) => {
+                  const Icon = flowIcons[idx % flowIcons.length];
+                  const isLast = idx === howItWorks.length - 1;
+                  return (
+                    <div key={step.step} className="relative flex flex-col">
+                      {/* Flow Node Header */}
+                      <div className="relative z-10 mb-3 flex items-center justify-between lg:mb-4">
+                        <div className="flex items-center gap-2.5 rounded-full border border-[#EAEAEA] bg-white py-1 pl-1.5 pr-3 shadow-2xs">
+                          <span className="flex h-7 w-7 items-center justify-center rounded-full bg-[#171717] font-mono text-[11px] font-semibold text-white">
+                            {step.step}
+                          </span>
+                          <span className="text-[11px] font-semibold text-[#525252]">{step.actor}</span>
+                        </div>
+
+                        {!isLast && (
+                          <div className="hidden h-6 w-6 items-center justify-center rounded-full border border-[#EAEAEA] bg-white text-[#737373] lg:flex">
+                            <ArrowRight className="h-3.5 w-3.5" />
+                          </div>
+                        )}
+                      </div>
+
+                      {/* Step Card */}
+                      <div className="flex flex-1 flex-col justify-between rounded-2xl border border-[#EAEAEA] bg-[#FAFAFA] p-5">
+                        <div>
+                          <div className="flex h-8 w-8 items-center justify-center rounded-lg border border-[#EAEAEA] bg-white text-[#171717]">
+                            <Icon className="h-4 w-4" />
+                          </div>
+                          <h3 className="mt-3.5 text-sm font-semibold text-[#171717]">{step.title}</h3>
+                          <p className="mt-1.5 text-xs leading-relaxed text-[#525252]">
+                            {step.description}
+                          </p>
+                        </div>
+
+                        <div className="mt-4 border-t border-[#EAEAEA] pt-3">
+                          <span className="inline-flex items-center gap-1.5 text-[11px] font-medium text-[#171717]">
+                            <CheckCircle2 className="h-3.5 w-3.5 text-[#2563EB]" />
+                            {step.outcome}
+                          </span>
+                        </div>
+                      </div>
+
+                      {!isLast && (
+                        <div className="flex justify-center py-1 lg:hidden">
+                          <ArrowDown className="h-4 w-4 text-[#A3A3A3]" />
+                        </div>
+                      )}
+                    </div>
+                  );
+                })}
+              </div>
             </div>
           </div>
         </section>

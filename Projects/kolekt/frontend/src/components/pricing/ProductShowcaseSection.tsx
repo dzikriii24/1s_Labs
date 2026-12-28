@@ -197,9 +197,6 @@ export function DemoAccessSection() {
             <p className="mt-3 text-sm leading-relaxed text-[#525252] sm:text-base">
               {demo.description}
             </p>
-            <p className="mt-3 rounded-lg border border-[#EAEAEA] bg-white px-3.5 py-2.5 text-xs leading-relaxed text-[#737373]">
-              {demo.restrictionNote}
-            </p>
           </div>
 
           <div className="lg:col-span-6">

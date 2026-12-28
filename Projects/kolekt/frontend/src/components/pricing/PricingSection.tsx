@@ -37,47 +37,53 @@ export function PricingPackagesSection({ whatsappNumber }: { whatsappNumber: str
                 }`}
               >
                 <div>
-                  <div className="flex items-center justify-between gap-2">
-                    <h3 className="text-base font-semibold text-[#171717]">{pkg.name}</h3>
+                  <div className="flex min-h-[28px] items-center justify-between gap-2">
+                    <h3 className="whitespace-nowrap text-base font-semibold text-[#171717]">{pkg.name}</h3>
                     {pkg.badge && (
-                      <span className="rounded-full bg-[#EFF6FF] px-2.5 py-0.5 text-[11px] font-semibold text-[#2563EB]">
+                      <span className="shrink-0 rounded-full bg-[#EFF6FF] px-2.5 py-0.5 text-[11px] font-semibold text-[#2563EB]">
                         {pkg.badge}
                       </span>
                     )}
                   </div>
 
                   <div className="mt-4 flex items-baseline gap-1.5">
-                    <span className="text-3xl font-bold tracking-tight text-[#171717]">
+                    <span className="whitespace-nowrap text-3xl font-bold tracking-tight text-[#171717]">
                       {pkg.priceLabel}
                     </span>
-                    <span className="text-sm text-[#737373]">{pkg.periodLabel}</span>
+                    <span className="whitespace-nowrap text-sm text-[#737373]">{pkg.periodLabel}</span>
                   </div>
 
-                  {pkg.savingsNote && (
-                    <p className="mt-2 inline-block rounded-md bg-emerald-50 px-2.5 py-1 text-[11px] font-medium text-emerald-700">
-                      {pkg.savingsNote}
-                    </p>
-                  )}
+                  <div className="mt-2.5 flex min-h-[26px] items-center">
+                    {isRec ? (
+                      <span className="inline-flex items-center whitespace-nowrap rounded-md bg-emerald-50 px-2.5 py-1 text-[11px] font-medium text-emerald-700">
+                        {pkg.savingsNote}
+                      </span>
+                    ) : (
+                      <span className="whitespace-nowrap text-xs text-[#737373]">
+                        {pkg.savingsNote}
+                      </span>
+                    )}
+                  </div>
 
-                  <p className="mt-3 text-sm leading-relaxed text-[#525252]">
+                  <p className="mt-3 min-h-[42px] text-sm leading-relaxed text-[#525252]">
                     {pkg.shortDescription}
                   </p>
 
-                  <div className="mt-5 grid grid-cols-1 gap-2 rounded-xl border border-[#EAEAEA] bg-[#FAFAFA] p-3 text-xs">
-                    <div className="flex items-center justify-between gap-2">
-                      <span className="text-[#737373]">Maintenance</span>
-                      <span className="font-medium text-[#171717]">{pkg.maintenanceLabel}</span>
+                  <div className="mt-5 space-y-2 rounded-xl border border-[#EAEAEA] bg-[#FAFAFA] p-3.5 text-xs">
+                    <div className="flex items-center justify-between gap-3">
+                      <span className="shrink-0 text-[#737373]">Maintenance</span>
+                      <span className="whitespace-nowrap font-semibold text-[#171717]">{pkg.maintenanceLabel}</span>
                     </div>
-                    <div className="flex items-center justify-between gap-2">
-                      <span className="text-[#737373]">Update Fitur</span>
-                      <span className="font-medium text-[#171717]">{pkg.featureUpdatesLabel}</span>
+                    <div className="flex items-center justify-between gap-3">
+                      <span className="shrink-0 text-[#737373]">Update Fitur</span>
+                      <span className="whitespace-nowrap font-semibold text-[#171717]">{pkg.featureUpdatesLabel}</span>
                     </div>
                   </div>
 
                   <ul className="mt-6 space-y-2.5 border-t border-[#EAEAEA] pt-5">
                     {pkg.features.map((feat) => (
-                      <li key={feat} className="flex items-start gap-2.5 text-xs leading-relaxed text-[#525252]">
-                        <Check className="mt-0.5 h-3.5 w-3.5 shrink-0 text-[#171717]" />
+                      <li key={feat} className="flex items-center gap-2.5 text-xs leading-snug text-[#525252]">
+                        <Check className="h-3.5 w-3.5 shrink-0 text-[#171717]" />
                         <span>{feat}</span>
                       </li>
                     ))}
