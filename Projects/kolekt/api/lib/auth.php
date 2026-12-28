@@ -210,6 +210,11 @@ function requirePermission(array $admin, string $permission): void
     }
 }
 
+function isDemoAdmin(array $user): bool
+{
+    return strtolower(trim((string)($user['email'] ?? ''))) === 'demo@1slabs.my.id';
+}
+
 function sanitizeAdminUser(array $user): array
 {
     return [
@@ -217,6 +222,7 @@ function sanitizeAdminUser(array $user): array
         'name' => $user['name'],
         'email' => $user['email'],
         'role' => $user['role'],
+        'is_demo' => isDemoAdmin($user),
         'is_active' => isset($user['is_active']) ? (bool)$user['is_active'] : true,
         'last_login_at' => $user['last_login_at'] ?? null,
         'created_at' => $user['created_at'] ?? null,

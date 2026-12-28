@@ -359,6 +359,11 @@ export function AdminLayout({ children }: { children: ReactNode }) {
               : 'mx-auto w-full max-w-[1280px] flex-1 p-4 sm:p-6 lg:p-8'
           }
         >
+          {(user?.is_demo || user?.email === 'demo@1slabs.my.id') && (
+            <div className={isStudio ? 'border-b border-amber-200 bg-amber-50 px-4 py-2 text-xs text-amber-900' : 'mb-5 rounded-xl border border-amber-200 bg-amber-50 px-4 py-2.5 text-xs text-amber-900'}>
+              <strong>Mode Demo (Read-Only):</strong> Anda dapat menjelajahi dashboard, manajemen katalog, dan Visual Studio. Perubahan permanen ke database produksi dinonaktifkan untuk akun demo.
+            </div>
+          )}
           {children}
         </main>
       </div>

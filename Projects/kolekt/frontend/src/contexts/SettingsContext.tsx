@@ -192,6 +192,8 @@ export const DEFAULT_FOOTER_CONFIG: FooterConfig = {
       title: 'Platform',
       enabled: true,
       links: [
+        { label: 'Pricing & Paket', url: '/pricing', is_external: false },
+        { label: 'Coba Demo CMS', url: '/admin/login?demo=1', is_external: false },
         { label: 'About KOLEKT', url: '/about', is_external: false },
         { label: 'Contact', url: '/contact', is_external: false },
       ],

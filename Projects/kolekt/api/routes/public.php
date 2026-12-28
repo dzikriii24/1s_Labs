@@ -619,6 +619,7 @@ function renderSitemapXml(PDO $pdo): void
         ['loc' => $base . '/brands', 'changefreq' => 'weekly', 'priority' => '0.8'],
         ['loc' => $base . '/about', 'changefreq' => 'monthly', 'priority' => '0.6'],
         ['loc' => $base . '/contact', 'changefreq' => 'monthly', 'priority' => '0.6'],
+        ['loc' => $base . '/pricing', 'changefreq' => 'weekly', 'priority' => '0.9'],
     ];
 
     foreach ($pdo->query("SELECT slug, updated_at FROM products WHERE is_published = 1 ORDER BY updated_at DESC") as $r) {

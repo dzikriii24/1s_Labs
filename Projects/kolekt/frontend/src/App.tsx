@@ -21,6 +21,7 @@ import { NotFoundPage } from './pages/NotFoundPage';
 import { PageLoadingState } from './components/LoadingState';
 
 const AdminApp = lazy(() => import('./admin/AdminApp'));
+const PricingPage = lazy(() => import('./pages/PricingPage'));
 
 function FeatureRoute({ enabled, children }: { enabled: boolean; children: ReactNode }) {
   if (!enabled) return <NotFoundPage />;
@@ -63,6 +64,14 @@ export function App() {
             element={
               <Suspense fallback={<PageLoadingState />}>
                 <AdminApp />
+              </Suspense>
+            }
+          />
+          <Route
+            path="/pricing"
+            element={
+              <Suspense fallback={<PageLoadingState />}>
+                <PricingPage />
               </Suspense>
             }
           />

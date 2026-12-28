@@ -5,6 +5,7 @@ export interface AdminUser {
   name: string;
   email: string;
   role: AdminRole;
+  is_demo?: boolean;
   is_active: boolean;
   last_login_at: string | null;
   created_at: string | null;

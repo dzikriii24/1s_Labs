@@ -74,6 +74,14 @@ function handleAdminRoute(PDO $pdo, string $route): void
     // ------------------------------------------------------------------
     $admin = requireAdminAuth($pdo, true);
 
+    // Protect production integrity when signed in with the public demo account
+    if (isDemoAdmin($admin) && in_array($method, ['POST', 'PUT', 'PATCH', 'DELETE'], true)) {
+        sendError(
+            'Mode Demo (Read-Only): Anda dapat menjelajahi seluruh dashboard dan Visual Studio, tetapi perubahan permanen ke database produksi dinonaktifkan.',
+            403
+        );
+    }
+
     // ------------------------------------------------------------------
     // 2. Profile & Active Sessions
     // ------------------------------------------------------------------
@@ -122,6 +130,9 @@ function handleAdminRoute(PDO $pdo, string $route): void
     }
 
     if ($route === '/admin/sessions' && $method === 'GET') {
+        if (isDemoAdmin($admin)) {
+            sendJson(['ok' => true, 'sessions' => []]);
+        }
         $stmt = $pdo->prepare('
             SELECT id, ip_address, user_agent, expires_at, last_used_at, created_at
             FROM admin_sessions
@@ -156,6 +167,9 @@ function handleAdminRoute(PDO $pdo, string $route): void
     if ($route === '/admin/users') {
         requirePermission($admin, 'users');
         if ($method === 'GET') {
+            if (isDemoAdmin($admin)) {
+                sendJson(['ok' => true, 'users' => [sanitizeAdminUser($admin)]]);
+            }
             $rows = $pdo->query('SELECT id, name, email, role, is_active, last_login_at, created_at FROM admin_users ORDER BY id ASC')->fetchAll();
             sendJson(['ok' => true, 'users' => array_map('sanitizeAdminUser', $rows)]);
         }
@@ -293,7 +307,9 @@ function handleAdminRoute(PDO $pdo, string $route): void
             LIMIT 6
         ")->fetchAll();
 
-        $recentActivity = $pdo->query('SELECT id, admin_name, admin_email, action, resource_type, resource_id, summary, created_at FROM activity_logs ORDER BY created_at DESC LIMIT 8')->fetchAll();
+        $recentActivity = isDemoAdmin($admin)
+            ? []
+            : $pdo->query('SELECT id, admin_name, admin_email, action, resource_type, resource_id, summary, created_at FROM activity_logs ORDER BY created_at DESC LIMIT 8')->fetchAll();
 
         $draftKeys = $pdo->query('SELECT config_key, updated_at, published_at FROM cms_config WHERE draft_json IS NOT NULL ORDER BY updated_at DESC')->fetchAll();
         $lastPublished = $pdo->query('SELECT MAX(published_at) FROM cms_config')->fetchColumn();
@@ -903,6 +919,13 @@ function handleAdminRoute(PDO $pdo, string $route): void
     // ------------------------------------------------------------------
     if ($route === '/admin/activity' && $method === 'GET') {
         requirePermission($admin, 'activity');
+        if (isDemoAdmin($admin)) {
+            sendJson([
+                'ok' => true,
+                'logs' => [],
+                'pagination' => ['page' => 1, 'limit' => 30, 'total' => 0, 'total_pages' => 0],
+            ]);
+        }
         $where = ['1 = 1'];
         $params = [];
         if (!empty($_GET['action'])) {

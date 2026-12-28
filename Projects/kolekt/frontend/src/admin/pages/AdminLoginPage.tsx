@@ -9,9 +9,10 @@ export function AdminLoginPage() {
   const navigate = useNavigate();
   const location = useLocation();
   const from = (location.state as { from?: string })?.from || '/admin';
+  const isDemoMode = new URLSearchParams(location.search).get('demo') === '1';
 
-  const [email, setEmail] = useState('');
-  const [password, setPassword] = useState('');
+  const [email, setEmail] = useState(isDemoMode ? 'demo@1slabs.my.id' : '');
+  const [password, setPassword] = useState(isDemoMode ? 'demo1234' : '');
   const [error, setError] = useState<string | null>(null);
   const [submitting, setSubmitting] = useState(false);
 
@@ -56,6 +57,12 @@ export function AdminLoginPage() {
           Manage catalog items, layout sections, navigation, and website settings.
         </p>
 
+        {isDemoMode && (
+          <div className="mt-4 rounded-lg border border-amber-200 bg-amber-50 px-3 py-2 text-[11px] leading-relaxed text-amber-900">
+            <strong>Demo Mode Ready:</strong> Kredensial demo (read-only) sudah terisi. Klik <strong>Sign In</strong> untuk menjelajahi KOLEKT CMS.
+          </div>
+        )}
+
         {error && (
           <div className="mt-4 rounded-lg border border-red-200 bg-red-50 px-3 py-2.5 text-xs text-red-800">
             {error}
@@ -70,7 +77,7 @@ export function AdminLoginPage() {
               autoComplete="email"
               value={email}
               onChange={(e) => setEmail(e.target.value)}
-              placeholder="admin@1slabs.my.id"
+              placeholder="name@company.com"
             />
           </FormField>
 
