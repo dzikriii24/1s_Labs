@@ -27,6 +27,7 @@ import {
   Sparkles,
   ToggleRight,
   User,
+  Users,
   Wand2,
   X,
 } from 'lucide-react';
@@ -81,8 +82,9 @@ const SIDEBAR_GROUPS: NavGroup[] = [
     label: 'System',
     items: [
       { to: '/admin/revisions', label: 'Publish & Revisions', icon: History, perm: 'publish' },
-      { to: '/admin/profile', label: 'Admin Account', icon: User },
-      { to: '/admin/settings/security', label: 'Security & Roles', icon: ShieldCheck, perm: '*' },
+      { to: '/admin/users', label: 'Admin Accounts', icon: Users, perm: 'users' },
+      { to: '/admin/profile', label: 'My Profile', icon: User },
+      { to: '/admin/settings/security', label: 'Security & Roles', icon: ShieldCheck, perm: 'users' },
       { to: '/admin/activity', label: 'Activity Logs', icon: Activity, perm: 'activity' },
     ],
   },

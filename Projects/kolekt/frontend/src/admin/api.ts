@@ -122,9 +122,9 @@ export const adminApi = {
 
   // Admin Users
   getUsers: () => req<{ ok: true; users: AdminUser[] }>('/users'),
-  createUser: (payload: { name: string; email: string; role: string; password: string }) =>
+  createUser: (payload: { name: string; email: string; role: string; password: string; is_active?: boolean }) =>
     req<{ ok: true; id: number }>('/users', { method: 'POST', body: JSON.stringify(payload) }),
-  updateUser: (id: number, payload: { name: string; role: string; is_active: boolean; password?: string }) =>
+  updateUser: (id: number, payload: { name: string; email?: string; role: string; is_active: boolean; password?: string }) =>
     req<{ ok: true }>(`/users/${id}`, { method: 'PUT', body: JSON.stringify(payload) }),
   deleteUser: (id: number) => req<{ ok: true }>(`/users/${id}`, { method: 'DELETE' }),
 

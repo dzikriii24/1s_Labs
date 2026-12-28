@@ -151,10 +151,10 @@ function handleAdminRoute(PDO $pdo, string $route): void
     }
 
     // ------------------------------------------------------------------
-    // 3. Admin Users Management (super_admin only)
+    // 3. Admin Users Management (super_admin & administrator)
     // ------------------------------------------------------------------
     if ($route === '/admin/users') {
-        requirePermission($admin, '*');
+        requirePermission($admin, 'users');
         if ($method === 'GET') {
             $rows = $pdo->query('SELECT id, name, email, role, is_active, last_login_at, created_at FROM admin_users ORDER BY id ASC')->fetchAll();
             sendJson(['ok' => true, 'users' => array_map('sanitizeAdminUser', $rows)]);
@@ -165,19 +165,23 @@ function handleAdminRoute(PDO $pdo, string $route): void
             $email = strtolower(trim((string)($body['email'] ?? '')));
             $role = (string)($body['role'] ?? 'content_editor');
             $password = (string)($body['password'] ?? '');
+            $isActive = array_key_exists('is_active', $body) ? ((bool)$body['is_active'] ? 1 : 0) : 1;
             $allowedRoles = ['super_admin', 'administrator', 'content_editor', 'catalog_manager'];
 
             if (!$name || !filter_var($email, FILTER_VALIDATE_EMAIL)) sendError('Valid name and email are required.', 400);
             if (!in_array($role, $allowedRoles, true)) sendError('Invalid role.', 400);
-            if (strlen($password) < 10) sendError('Password must be at least 10 characters.', 400);
+            if ($role === 'super_admin' && $admin['role'] !== 'super_admin') {
+                sendError('Only Super Admins can create another Super Admin.', 403);
+            }
+            if (strlen($password) < 8) sendError('Password must be at least 8 characters.', 400);
 
             $chk = $pdo->prepare('SELECT id FROM admin_users WHERE email = ? LIMIT 1');
             $chk->execute([$email]);
             if ($chk->fetch()) sendError('Email already exists.', 409);
 
             $algo = defined('PASSWORD_ARGON2ID') ? PASSWORD_ARGON2ID : PASSWORD_DEFAULT;
-            $stmt = $pdo->prepare('INSERT INTO admin_users (name, email, password_hash, role, is_active) VALUES (?, ?, ?, ?, 1)');
-            $stmt->execute([$name, $email, password_hash($password, $algo), $role]);
+            $stmt = $pdo->prepare('INSERT INTO admin_users (name, email, password_hash, role, is_active) VALUES (?, ?, ?, ?, ?)');
+            $stmt->execute([$name, $email, password_hash($password, $algo), $role, $isActive]);
             $newId = (int)$pdo->lastInsertId();
             logActivity($pdo, $admin, 'admin_created', 'admin_user', (string)$newId, "Created admin user {$email} ({$role})");
             sendJson(['ok' => true, 'id' => $newId], 201);
@@ -185,22 +189,50 @@ function handleAdminRoute(PDO $pdo, string $route): void
     }
 
     if (preg_match('#^/admin/users/(\d+)$#', $route, $m)) {
-        requirePermission($admin, '*');
+        requirePermission($admin, 'users');
         $uid = (int)$m[1];
+
+        $targetStmt = $pdo->prepare('SELECT id, name, email, role, is_active FROM admin_users WHERE id = ? LIMIT 1');
+        $targetStmt->execute([$uid]);
+        $targetUser = $targetStmt->fetch();
+        if (!$targetUser) {
+            sendError('Admin account not found.', 404);
+        }
+
         if ($method === 'PUT') {
             $body = readJsonBody();
             $name = cleanString($body['name'] ?? null, 120);
-            $role = (string)($body['role'] ?? '');
-            $isActive = isset($body['is_active']) ? ((bool)$body['is_active'] ? 1 : 0) : 1;
+            $email = isset($body['email']) ? strtolower(trim((string)$body['email'])) : strtolower((string)$targetUser['email']);
+            $role = (string)($body['role'] ?? $targetUser['role']);
+            $isActive = array_key_exists('is_active', $body) ? ((bool)$body['is_active'] ? 1 : 0) : (int)$targetUser['is_active'];
             $allowedRoles = ['super_admin', 'administrator', 'content_editor', 'catalog_manager'];
 
-            if (!$name || !in_array($role, $allowedRoles, true)) sendError('Valid name and role are required.', 400);
-            if ($uid === (int)$admin['id'] && !$isActive) sendError('You cannot deactivate your own account.', 400);
+            if (!$name || !filter_var($email, FILTER_VALIDATE_EMAIL)) sendError('Valid name and email are required.', 400);
+            if (!in_array($role, $allowedRoles, true)) sendError('Invalid role.', 400);
 
-            $pdo->prepare('UPDATE admin_users SET name = ?, role = ?, is_active = ? WHERE id = ?')->execute([$name, $role, $isActive, $uid]);
+            if (($targetUser['role'] === 'super_admin' || $role === 'super_admin') && $admin['role'] !== 'super_admin') {
+                sendError('Only Super Admins can modify or assign the Super Admin role.', 403);
+            }
+            if ($uid === (int)$admin['id'] && !$isActive) {
+                sendError('You cannot deactivate your own account.', 400);
+            }
+            if ($targetUser['role'] === 'super_admin' && ($role !== 'super_admin' || !$isActive)) {
+                $activeSupers = (int)$pdo->query("SELECT COUNT(*) FROM admin_users WHERE role = 'super_admin' AND is_active = 1")->fetchColumn();
+                if ($activeSupers <= 1) {
+                    sendError('At least one active Super Admin account is required.', 400);
+                }
+            }
+
+            $chk = $pdo->prepare('SELECT id FROM admin_users WHERE email = ? AND id <> ? LIMIT 1');
+            $chk->execute([$email, $uid]);
+            if ($chk->fetch()) sendError('That email is already used by another account.', 409);
+
+            $pdo->prepare('UPDATE admin_users SET name = ?, email = ?, role = ?, is_active = ? WHERE id = ?')
+                ->execute([$name, $email, $role, $isActive, $uid]);
+
             if (!empty($body['password'])) {
                 $pw = (string)$body['password'];
-                if (strlen($pw) < 10) sendError('Password must be at least 10 characters.', 400);
+                if (strlen($pw) < 8) sendError('Password must be at least 8 characters.', 400);
                 $algo = defined('PASSWORD_ARGON2ID') ? PASSWORD_ARGON2ID : PASSWORD_DEFAULT;
                 $pdo->prepare('UPDATE admin_users SET password_hash = ? WHERE id = ?')->execute([password_hash($pw, $algo), $uid]);
                 $pdo->prepare('DELETE FROM admin_sessions WHERE user_id = ?')->execute([$uid]);
@@ -208,13 +240,22 @@ function handleAdminRoute(PDO $pdo, string $route): void
             if (!$isActive) {
                 $pdo->prepare('DELETE FROM admin_sessions WHERE user_id = ?')->execute([$uid]);
             }
-            logActivity($pdo, $admin, 'admin_updated', 'admin_user', (string)$uid, "Updated admin user #{$uid} ({$role})");
+            logActivity($pdo, $admin, 'admin_updated', 'admin_user', (string)$uid, "Updated admin user {$email} ({$role})");
             sendJson(['ok' => true]);
         }
         if ($method === 'DELETE') {
             if ($uid === (int)$admin['id']) sendError('You cannot delete your own account.', 400);
+            if ($targetUser['role'] === 'super_admin' && $admin['role'] !== 'super_admin') {
+                sendError('Only Super Admins can delete a Super Admin account.', 403);
+            }
+            if ($targetUser['role'] === 'super_admin') {
+                $totalSupers = (int)$pdo->query("SELECT COUNT(*) FROM admin_users WHERE role = 'super_admin'")->fetchColumn();
+                if ($totalSupers <= 1) {
+                    sendError('Cannot delete the only Super Admin account.', 400);
+                }
+            }
             $pdo->prepare('DELETE FROM admin_users WHERE id = ?')->execute([$uid]);
-            logActivity($pdo, $admin, 'admin_deleted', 'admin_user', (string)$uid, "Deleted admin user #{$uid}");
+            logActivity($pdo, $admin, 'admin_deleted', 'admin_user', (string)$uid, "Deleted admin user {$targetUser['email']}");
             sendJson(['ok' => true]);
         }
     }

@@ -45,7 +45,7 @@ export function ProfileSecurityPage({ mode = 'profile' }: { mode?: 'profile' | '
     password: string;
   } | null>(null);
 
-  const isSuperAdmin = can('*');
+  const isSuperAdmin = can('users');
 
   const loadExtra = useCallback(() => {
     setLoading(true);
@@ -103,6 +103,7 @@ export function ProfileSecurityPage({ mode = 'profile' }: { mode?: 'profile' | '
       if (userModal.id) {
         await adminApi.updateUser(userModal.id, {
           name: userModal.name,
+          email: userModal.email,
           role: userModal.role,
           is_active: userModal.is_active,
           password: userModal.password || undefined,
@@ -271,20 +272,18 @@ export function ProfileSecurityPage({ mode = 'profile' }: { mode?: 'profile' | '
             <FormField label="Full Name" required>
               <TextInput value={userModal.name} onChange={(e) => setUserModal({ ...userModal, name: e.target.value })} />
             </FormField>
-            {!userModal.id && (
-              <FormField label="Email Address" required>
-                <TextInput type="email" value={userModal.email} onChange={(e) => setUserModal({ ...userModal, email: e.target.value })} />
-              </FormField>
-            )}
+            <FormField label="Email Address" required>
+              <TextInput type="email" value={userModal.email} onChange={(e) => setUserModal({ ...userModal, email: e.target.value })} />
+            </FormField>
             <FormField label="Role">
               <SelectInput value={userModal.role} onChange={(e) => setUserModal({ ...userModal, role: e.target.value as AdminRole })}>
-                <option value="super_admin">Super Admin (Full access)</option>
-                <option value="administrator">Administrator (Website + Catalog)</option>
+                {user?.role === 'super_admin' && <option value="super_admin">Super Admin (Full access)</option>}
+                <option value="administrator">Administrator (Website + Catalog + Users)</option>
                 <option value="content_editor">Content Editor (Pages, Banners, Nav, Footer)</option>
-                <option value="catalog_manager">Catalog Manager (Products, Brands, Clubs, Media)</option>
+                <option value="catalog_manager">Catalog Manager (Products, Brands, Collections, Media)</option>
               </SelectInput>
             </FormField>
-            <FormField label={userModal.id ? 'Reset Password (optional)' : 'Password (min. 10 chars)'} required={!userModal.id}>
+            <FormField label={userModal.id ? 'Reset Password (optional)' : 'Password (min. 8 chars)'} required={!userModal.id}>
               <TextInput type="password" value={userModal.password} onChange={(e) => setUserModal({ ...userModal, password: e.target.value })} />
             </FormField>
             {userModal.id && userModal.id !== user?.id && (

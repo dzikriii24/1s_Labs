@@ -25,6 +25,7 @@ import { SeoSettingsPage } from './pages/SeoSettingsPage';
 import { FeaturesSettingsPage } from './pages/FeaturesSettingsPage';
 import { RevisionsAdminPage } from './pages/RevisionsAdminPage';
 import { ProfileSecurityPage } from './pages/ProfileSecurityPage';
+import { UsersAdminPage } from './pages/UsersAdminPage';
 import { ActivityLogsPage } from './pages/ActivityLogsPage';
 
 function RequirePermission({ perm, children }: { perm?: string; children: ReactNode }) {
@@ -92,8 +93,9 @@ function ProtectedAdminRoutes() {
         <Route path="settings/seo" element={<RequirePermission perm="seo"><SeoSettingsPage /></RequirePermission>} />
         <Route path="settings/features" element={<RequirePermission perm="features"><FeaturesSettingsPage /></RequirePermission>} />
         <Route path="revisions" element={<RequirePermission perm="publish"><RevisionsAdminPage /></RequirePermission>} />
+        <Route path="users" element={<RequirePermission perm="users"><UsersAdminPage /></RequirePermission>} />
         <Route path="profile" element={<ProfileSecurityPage mode="profile" />} />
-        <Route path="settings/security" element={<RequirePermission perm="*"><ProfileSecurityPage mode="security" /></RequirePermission>} />
+        <Route path="settings/security" element={<RequirePermission perm="users"><ProfileSecurityPage mode="security" /></RequirePermission>} />
         <Route path="activity" element={<RequirePermission perm="activity"><ActivityLogsPage /></RequirePermission>} />
 
         <Route path="*" element={<Navigate to="/admin" replace />} />
