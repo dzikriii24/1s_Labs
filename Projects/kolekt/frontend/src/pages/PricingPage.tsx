@@ -82,6 +82,33 @@ export default function PricingPage() {
       <MarketingNavbar whatsappNumber={whatsappNumber} />
 
       <main>
+        {/* 0. AMBIENT AUTOPLAY SHOWCASE VIDEO (NON-INTERACTIVE, SILENT, ABOVE HERO) */}
+        <section
+          aria-hidden="true"
+          className="relative w-full overflow-hidden border-b border-[#EAEAEA] bg-[#F8FAFC] select-none pointer-events-none"
+        >
+          <div className="relative mx-auto w-full max-w-[1600px]">
+            <video
+              src="/videos/kolekt-product-demo.mp4"
+              poster="/videos/kolekt-demo-poster.jpg"
+              autoPlay
+              muted
+              loop
+              playsInline
+              preload="auto"
+              disablePictureInPicture
+              disableRemotePlayback
+              controls={false}
+              controlsList="nodownload nofullscreen noremoteplayback"
+              tabIndex={-1}
+              className="block aspect-video w-full object-cover pointer-events-none select-none"
+            />
+            {/* Transparent interaction shield & subtle bottom blend into hero */}
+            <div className="absolute inset-0 pointer-events-none" />
+            <div className="absolute inset-x-0 bottom-0 h-16 bg-gradient-to-t from-white/75 to-transparent pointer-events-none" />
+          </div>
+        </section>
+
         {/* 1. HERO SECTION */}
         <section className="relative overflow-hidden bg-white py-14 sm:py-20 lg:py-24">
           <div className="mx-auto max-w-[1200px] px-4 sm:px-6 lg:px-8">

@@ -1,0 +1,27 @@
+{
+  "name": "kolekt-product-demo-video",
+  "version": "1.0.0",
+  "private": true,
+  "description": "KOLEKT by 1sLabs — Premium SaaS Product Demo Video (1920x1080 @ 60fps, Remotion)",
+  "scripts": {
+    "dev": "remotion studio src/index.ts",
+    "preview": "remotion studio src/index.ts",
+    "generate:audio": "node scripts/generate-audio.mjs",
+    "render": "remotion render src/index.ts KolektProductDemo out/kolekt-product-demo.mp4 --codec h264 --crf 17 --pixel-format yuv420p --overwrite",
+    "render:fast": "remotion render src/index.ts KolektProductDemo out/kolekt-product-demo.mp4 --codec h264 --crf 20 --pixel-format yuv420p --overwrite",
+    "still": "remotion still src/index.ts KolektProductDemo out/preview-still.png --frame 360 --overwrite",
+    "typecheck": "tsc --noEmit"
+  },
+  "dependencies": {
+    "@remotion/google-fonts": "^4.0.285",
+    "@remotion/media-utils": "^4.0.285",
+    "react": "^18.3.1",
+    "react-dom": "^18.3.1",
+    "remotion": "^4.0.285"
+  },
+  "devDependencies": {
+    "@remotion/cli": "^4.0.285",
+    "@types/react": "^18.3.12",
+    "typescript": "^5.7.3"
+  }
+}
